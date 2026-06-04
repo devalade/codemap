@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@codemap/daemon": "workspace:*",
+    "@codemap/embeddings": "workspace:*",
     "@codemap/indexer": "workspace:*",
     "@codemap/context": "workspace:*",
     "@codemap/core": "workspace:*",

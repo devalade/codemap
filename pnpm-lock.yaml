@@ -63,6 +63,9 @@ importers:
       '@codemap/daemon':
         specifier: workspace:*
         version: link:../daemon
+      '@codemap/embeddings':
+        specifier: workspace:*
+        version: link:../embeddings
       '@codemap/indexer':
         specifier: workspace:*
         version: link:../indexer
@@ -105,6 +108,19 @@ importers:
         specifier: workspace:*
         version: link:../indexer
 
+  packages/embeddings:
+    dependencies:
+      '@codemap/core':
+        specifier: workspace:*
+        version: link:../core
+      '@codemap/storage':
+        specifier: workspace:*
+        version: link:../storage
+    devDependencies:
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.6(@types/node@25.9.1)(tsx@4.22.4)
+
   packages/indexer:
     dependencies:
       '@codemap/adapter-go':
@@ -122,6 +138,9 @@ importers:
       '@codemap/core':
         specifier: workspace:*
         version: link:../core
+      '@codemap/embeddings':
+        specifier: workspace:*
+        version: link:../embeddings
       '@codemap/storage':
         specifier: workspace:*
         version: link:../storage
@@ -143,6 +162,9 @@ importers:
       '@codemap/daemon':
         specifier: workspace:*
         version: link:../daemon
+      '@codemap/embeddings':
+        specifier: workspace:*
+        version: link:../embeddings
       '@codemap/indexer':
         specifier: workspace:*
         version: link:../indexer

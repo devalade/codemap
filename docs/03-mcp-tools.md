@@ -54,7 +54,7 @@ Retrieve ranked context for a natural-language task.
 
 ### `search_code`
 
-Lexical + optional semantic (Phase 3) search over symbols and file paths.
+Lexical FTS + optional semantic embeddings (hybrid merge). Enable `[embeddings]` in config and re-index.
 
 ```json
 {
@@ -62,13 +62,13 @@ Lexical + optional semantic (Phase 3) search over symbols and file paths.
   "properties": {
     "query": { "type": "string" },
     "workspace": { "type": "string" },
-    "kinds": { "type": "array", "items": { "type": "string" } },
+    "mode": { "type": "string", "enum": ["lexical", "semantic", "hybrid"], "default": "hybrid" },
     "limit": { "type": "integer", "default": 20 }
   }
 }
 ```
 
-Returns: `{ "hits": [{ "symbolId", "qualifiedName", "file", "score", "match" }] }`
+Returns: `{ "symbols": [...], "paths": [...], "searchMode", "embeddingsAvailable" }` — each symbol hit may include `match` (`fts` | `semantic` | `hybrid`), `ftsScore`, `semanticScore`.
 
 ---
 
@@ -284,7 +284,7 @@ Returns indexing progress, queue depth, adapter health—no codebase content.
 | Tool | Role |
 |------|------|
 | `get_task_context` | Primary context pack |
-| `search_code` | FTS + path search |
+| `search_code` | FTS + semantic hybrid search |
 | `get_symbol` | Resolve symbol + optional stored summary |
 | `set_symbol_summary` | Agent persists summary |
 | `delete_symbol_summary` | Remove stored summary |

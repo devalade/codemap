@@ -70,7 +70,7 @@ Not committed to dates:
 
 | Feature | Notes |
 |---------|-------|
-| Semantic search | Embeddings table, vector index (sqlite-vec) |
+| Semantic search | Embeddings table + hybrid MCP search (sqlite-vec optional later) |
 | Tree-sitter fallback | Structural-only for unsupported langs |
 | Java / C# adapters | jdtls, Roslyn |
 | Git history awareness | Hot files boost in task context |

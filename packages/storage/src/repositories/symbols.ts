@@ -99,6 +99,55 @@ export class SymbolRepository {
     return result.rows.map((r) => rowToSymbol(r));
   }
 
+  async listSearchable(
+    workspaceId: string,
+    filePaths?: string[],
+  ): Promise<
+    {
+      id: string;
+      qualifiedName: string;
+      name: string;
+      signature: string | null;
+      kind: SymbolKind;
+      filePath: string;
+    }[]
+  > {
+    if (filePaths && filePaths.length > 0) {
+      const placeholders = filePaths.map(() => "?").join(",");
+      const result = await this.client.execute({
+        sql: `SELECT s.id, s.qualified_name, s.name, s.signature, s.kind, f.path as file_path
+              FROM symbols s
+              JOIN files f ON f.id = s.file_id
+              WHERE s.workspace_id = ? AND f.path IN (${placeholders})`,
+        args: [workspaceId, ...filePaths],
+      });
+      return result.rows.map((row) => ({
+        id: String(row.id),
+        qualifiedName: String(row.qualified_name),
+        name: String(row.name),
+        signature: row.signature != null ? String(row.signature) : null,
+        kind: String(row.kind) as SymbolKind,
+        filePath: String(row.file_path),
+      }));
+    }
+
+    const result = await this.client.execute({
+      sql: `SELECT s.id, s.qualified_name, s.name, s.signature, s.kind, f.path as file_path
+            FROM symbols s
+            JOIN files f ON f.id = s.file_id
+            WHERE s.workspace_id = ?`,
+      args: [workspaceId],
+    });
+    return result.rows.map((row) => ({
+      id: String(row.id),
+      qualifiedName: String(row.qualified_name),
+      name: String(row.name),
+      signature: row.signature != null ? String(row.signature) : null,
+      kind: String(row.kind) as SymbolKind,
+      filePath: String(row.file_path),
+    }));
+  }
+
   async count(workspaceId: string): Promise<number> {
     const r = await this.client.execute({
       sql: "SELECT COUNT(*) as c FROM symbols WHERE workspace_id = ?",

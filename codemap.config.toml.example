@@ -33,3 +33,18 @@ enabled = ["typescript"]
 default_max_files = 12
 default_max_symbols = 30
 default_token_budget = 8000
+
+# Optional semantic search (symbol embeddings in SQLite)
+# [embeddings]
+# enabled = true
+# provider = "hash"   # offline: hash | openai | ollama
+# model = "hash-v1"
+# dimensions = 256
+#
+# provider = "openai"
+# model = "text-embedding-3-small"
+# api_key_env = "OPENAI_API_KEY"
+#
+# provider = "ollama"
+# model = "nomic-embed-text"
+# base_url = "http://127.0.0.1:11434/api"

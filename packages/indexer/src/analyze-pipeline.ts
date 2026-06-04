@@ -3,6 +3,7 @@ import { analyzeRustFiles } from "@codemap/adapter-rust";
 import { analyzeTypeScriptProject } from "@codemap/adapter-typescript";
 import { analyzePythonFiles } from "@codemap/adapter-python";
 import { workspaceId } from "@codemap/core";
+import { indexWorkspaceEmbeddings } from "@codemap/embeddings";
 import type { CodeMapDatabase } from "@codemap/storage";
 import { expandImpactClosure } from "./closure.js";
 
@@ -12,6 +13,7 @@ export interface AnalyzeStats {
   importsWritten: number;
   callsWritten: number;
   errors: number;
+  embeddingsIndexed: number;
 }
 
 async function persistFileAnalysis(
@@ -133,12 +135,17 @@ export async function runLanguageAnalysis(
     importsWritten += stats.imports;
   }
 
+  const emb = await indexWorkspaceEmbeddings(db, rootPath, wsId, {
+    filePaths: changedOnly ? pathsToAnalyze : undefined,
+  });
+
   return {
     filesAnalyzed: pathsToAnalyze.length,
     symbolsWritten,
     importsWritten,
     callsWritten,
     errors,
+    embeddingsIndexed: emb.indexed,
   };
 }
 

@@ -3,6 +3,7 @@ import { Command } from "commander";
 import { resolve } from "node:path";
 import { WorkspaceService, watchWorkspace } from "@codemap/indexer";
 import { getTaskContext } from "@codemap/context";
+import { hybridSymbolSearch } from "@codemap/embeddings";
 import { openDatabase, runDoctor } from "@codemap/storage";
 import { daemonStart, daemonStatus, daemonStop } from "./daemon.js";
 import { runDaemonForeground } from "./daemon-server.js";
@@ -78,6 +79,9 @@ program
         console.log(`  Symbols:   ${result.symbolsWritten}`);
         console.log(`  Imports:   ${result.importsWritten}`);
         console.log(`  Calls:     ${result.callsWritten ?? 0}`);
+        if (result.embeddingsIndexed > 0) {
+          console.log(`  Embeddings: ${result.embeddingsIndexed}`);
+        }
         if (result.analysisErrors > 0) {
           console.log(`  Errors:    ${result.analysisErrors}`);
         }
@@ -135,7 +139,8 @@ program
   .argument("[path]", "Repository root", ".")
   .option("--json", "JSON output")
   .option("--limit <n>", "Result limit", "20")
-  .action(async (query: string, path: string, opts: { json?: boolean; limit: string }) => {
+  .option("--mode <mode>", "lexical | semantic | hybrid", "hybrid")
+  .action(async (query: string, path: string, opts: { json?: boolean; limit: string; mode: string }) => {
     const root = resolve(path);
     const db = await openDatabase(root);
     try {
@@ -145,11 +150,19 @@ program
         process.exit(1);
       }
       const limit = Number(opts.limit);
-      const symbols = await db.symbols.ftsSearch(ws.id, query, limit);
+      const mode = opts.mode as "lexical" | "semantic" | "hybrid";
+      const { hits, mode: usedMode, embeddingsAvailable } = await hybridSymbolSearch(
+        db,
+        root,
+        ws.id,
+        query,
+        limit,
+        mode,
+      );
       const paths = (await db.files.listPaths(ws.id))
         .filter((p) => p.toLowerCase().includes(query.toLowerCase()))
         .slice(0, limit);
-      const out = { symbols, paths };
+      const out = { symbols: hits, paths, searchMode: usedMode, embeddingsAvailable };
       console.log(opts.json ? JSON.stringify(out, null, 2) : JSON.stringify(out, null, 2));
     } finally {
       db.close();

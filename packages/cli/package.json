@@ -15,6 +15,7 @@
   "dependencies": {
     "@codemap/daemon": "workspace:*",
     "@codemap/context": "workspace:*",
+    "@codemap/embeddings": "workspace:*",
     "@codemap/core": "workspace:*",
     "@codemap/indexer": "workspace:*",
     "@codemap/mcp-server": "workspace:*",

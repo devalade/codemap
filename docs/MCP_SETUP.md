@@ -90,7 +90,7 @@ get_task_context({ "task": "Add password reset flow" })
 
 | Tool | Use |
 |------|-----|
-| `search_code` | Symbol FTS + path search |
+| `search_code` | Symbol FTS + semantic hybrid (`mode`: lexical/semantic/hybrid) |
 | `get_symbol` | Resolve symbol by name (optional stored summary) |
 | `set_symbol_summary` | Agent writes a summary after reading code |
 | `delete_symbol_summary` | Clear a stored summary |

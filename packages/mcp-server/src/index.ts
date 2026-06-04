@@ -8,6 +8,7 @@ import {
   setAgentSymbolSummary,
 } from "@codemap/context";
 import { fetchDaemonWorkspaceStatus } from "@codemap/daemon";
+import { hybridSymbolSearch } from "@codemap/embeddings";
 import { refreshWorkspaceIndex } from "./refresh-index.js";
 import type { CodeMapDatabase } from "@codemap/storage";
 import { runWithWorkspace } from "./workspace-session.js";
@@ -35,7 +36,7 @@ async function resolveSymbol(
 export async function startMcpServer(): Promise<void> {
   const server = new McpServer({
     name: "codemap",
-    version: "0.6.0",
+    version: "0.7.0",
   });
 
   server.registerTool(
@@ -110,23 +111,42 @@ export async function startMcpServer(): Promise<void> {
   server.registerTool(
     "search_code",
     {
-      description: "Search symbols (FTS) and file paths by query.",
+      description:
+        "Search symbols (FTS + optional semantic embeddings) and file paths. Use mode=hybrid when embeddings are indexed.",
       inputSchema: {
         query: z.string(),
         workspace: z.string().optional(),
         limit: z.number().optional().default(20),
+        mode: z
+          .enum(["lexical", "semantic", "hybrid"])
+          .optional()
+          .default("hybrid")
+          .describe("lexical=FTS only; semantic=vector similarity; hybrid=merge both"),
       },
     },
-    async ({ query, workspace: wsArg, limit }) => {
+    async ({ query, workspace: wsArg, limit, mode }) => {
       return runWithWorkspace(wsArg, async ({ root, db, session }) => {
         const ws = await db.workspaces.findByRoot(root);
         if (!ws) return textResult({ error: "NOT_INDEXED", daemon: session.daemon }, true);
-        const symbolHits = await db.symbols.ftsSearch(ws.id, query, limit);
+        const { hits, mode: usedMode, embeddingsAvailable } = await hybridSymbolSearch(
+          db,
+          root,
+          ws.id,
+          query,
+          limit,
+          mode,
+        );
         const pathHits = (await db.files.listPaths(ws.id))
           .filter((p) => p.toLowerCase().includes(query.toLowerCase()))
           .slice(0, limit)
           .map((path) => ({ path, match: "path" }));
-        return textResult({ symbols: symbolHits, paths: pathHits });
+        return textResult({
+          symbols: hits,
+          paths: pathHits,
+          searchMode: usedMode,
+          embeddingsAvailable,
+          daemon: session.daemon,
+        });
       });
     },
   );

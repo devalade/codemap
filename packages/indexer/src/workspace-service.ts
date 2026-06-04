@@ -28,6 +28,7 @@ export interface ScanResult {
   importsWritten: number;
   analysisErrors: number;
   callsWritten: number;
+  embeddingsIndexed: number;
 }
 
 export class WorkspaceService {
@@ -158,6 +159,7 @@ export class WorkspaceService {
       importsWritten: analyzeStats.importsWritten,
       analysisErrors: analyzeStats.errors,
       callsWritten: analyzeStats.callsWritten,
+      embeddingsIndexed: analyzeStats.embeddingsIndexed,
     };
   }
 
@@ -251,6 +253,7 @@ export class WorkspaceService {
       importsWritten: analyzeStats.importsWritten,
       analysisErrors: analyzeStats.errors,
       callsWritten: analyzeStats.callsWritten,
+      embeddingsIndexed: analyzeStats.embeddingsIndexed,
     };
   }
 
