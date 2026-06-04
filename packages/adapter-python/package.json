@@ -13,11 +13,15 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && mkdir -p dist/scripts && cp scripts/extract.py dist/scripts/",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run",
     "lint": "echo ok"
   },
   "dependencies": {
-    "@codemap/core": "workspace:*"
+    "@codemap/core": "workspace:*",
+    "pyright": "^1.1.400"
   },
-  "files": ["dist", "scripts"]
+  "files": [
+    "dist",
+    "scripts"
+  ]
 }

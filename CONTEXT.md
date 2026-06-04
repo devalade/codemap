@@ -40,7 +40,7 @@ All languages emit: **Symbol**, **Definition**, **Reference**, **Import**, **Exp
 - DB: Turso / libSQL via `@libsql/client` (local `file:` or remote `libsql://`)
 - First adapter: TypeScript (Compiler API)
 - MCP: `get_task_context` + core navigation tools
-- Phases 2+: Python, Go, daemon
+- Python: Pyright LSP for symbols, AST for imports; Go lightweight parser; daemon
 - **Agent-written summaries** — agents persist notes via `set_symbol_summary`; CodeMap stores and returns them (never auto-generates text)
 
 ## Non-goals (MVP)

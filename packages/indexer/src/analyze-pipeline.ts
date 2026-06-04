@@ -96,7 +96,7 @@ export async function runLanguageAnalysis(
   }
   errors += tsAnalysis.errors.length;
 
-  const pyResults = analyzePythonFiles(rootPath, wsId, pathsToAnalyze);
+  const pyResults = await analyzePythonFiles(rootPath, wsId, pathsToAnalyze);
   for (const file of pyResults) {
     if (!analyzeSet.has(file.filePath)) continue;
     if (file.error) {

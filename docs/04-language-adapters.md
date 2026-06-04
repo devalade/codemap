@@ -163,7 +163,7 @@ Resolution order:
 | Language | Primary tool | Project context | Incremental |
 |----------|--------------|-----------------|-------------|
 | TypeScript / JS | `typescript` programmatic API | `tsconfig.json`, solution-style refs | Per-file + project service |
-| Python | Pyright / `pyright-langserver` | `pyproject.toml`, venv | Open file + dependency closure |
+| Python | **Pyright LSP** (symbols) + stdlib AST (imports); AST-only fallback | `pyproject.toml`, venv | Per-file via langserver session |
 | Go | `golang.org/x/tools/go/packages` | `go.mod` | Package-level cache |
 | Rust | `rust-analyzer` LSP | `Cargo.toml` | crate + affected modules |
 | Java | jdtls | Maven/Gradle | module graph |
