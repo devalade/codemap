@@ -9,7 +9,7 @@
     "build": "tsc -p tsconfig.json",
     "dev": "node --import tsx src/cli.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run",
     "lint": "echo ok"
   },
   "dependencies": {

@@ -62,8 +62,10 @@ In the project root:
 ```bash
 codemap init .
 codemap index .
-# optional: background indexing
+# optional: multi-workspace background indexing (Unix socket RPC)
 codemap daemon start .
+codemap workspace add /path/to/other-repo
+codemap daemon status
 ```
 
 ## Primary tool

@@ -5,6 +5,13 @@ import { WorkspaceService, watchWorkspace } from "@codemap/indexer";
 import { getTaskContext } from "@codemap/context";
 import { openDatabase, runDoctor } from "@codemap/storage";
 import { daemonStart, daemonStatus, daemonStop } from "./daemon.js";
+import { runDaemonForeground } from "./daemon-server.js";
+import { daemonCall, isDaemonReachable } from "./daemon-client.js";
+import {
+  addWorkspace,
+  listWorkspaces,
+  removeWorkspace,
+} from "./workspace-registry.js";
 
 const program = new Command();
 
@@ -228,14 +235,16 @@ const daemon = program.command("daemon").description("Background indexer daemon"
 
 daemon
   .command("start")
-  .description("Start background watch/index daemon")
-  .argument("[path]", "Repository root", ".")
+  .description("Start background daemon (multi-workspace, Unix socket RPC)")
+  .argument("[path]", "Workspace to watch", ".")
   .option("--debounce <ms>", "Debounce ms", "150")
   .option("--json", "JSON output")
-  .action((path: string, opts: { debounce: string; json?: boolean }) => {
+  .action(async (path: string, opts: { debounce: string; json?: boolean }) => {
     try {
-      const status = daemonStart(resolve(path), Number(opts.debounce));
-      const out = opts.json ? JSON.stringify(status, null, 2) : `Daemon started (pid ${status.pid})\n  Log: ${status.logFile}`;
+      const status = await daemonStart(resolve(path), Number(opts.debounce));
+      const out = opts.json
+        ? JSON.stringify(status, null, 2)
+        : `Daemon started (pid ${status.pid ?? "existing"})\n  Socket: ${status.socket}\n  Workspaces: ${status.workspaces?.join(", ") ?? path}\n  Log: ${status.logFile}`;
       console.log(out);
     } catch (e) {
       console.error(e instanceof Error ? e.message : String(e));
@@ -244,11 +253,19 @@ daemon
   });
 
 daemon
+  .command("run")
+  .description("Run daemon in foreground (internal)")
+  .option("--debounce <ms>", "Debounce ms", "150")
+  .action(async (opts: { debounce: string }) => {
+    await runDaemonForeground({ debounceMs: Number(opts.debounce) });
+  });
+
+daemon
   .command("stop")
   .description("Stop background daemon")
   .option("--json", "JSON output")
-  .action((opts: { json?: boolean }) => {
-    const status = daemonStop();
+  .action(async (opts: { json?: boolean }) => {
+    const status = await daemonStop();
     console.log(opts.json ? JSON.stringify(status, null, 2) : status.running ? "Stopped" : "Daemon was not running");
   });
 
@@ -256,17 +273,70 @@ daemon
   .command("status")
   .description("Daemon status")
   .option("--json", "JSON output")
-  .action((opts: { json?: boolean }) => {
-    const status = daemonStatus();
+  .action(async (opts: { json?: boolean }) => {
+    const status = await daemonStatus();
     if (opts.json) {
       console.log(JSON.stringify(status, null, 2));
     } else if (status.running) {
-      console.log(`Running (pid ${status.pid})`);
-      console.log(`  Workspace: ${status.workspace}`);
+      console.log(`Running (pid ${status.pid ?? "?"})`);
+      console.log(`  Socket: ${status.socket}`);
+      if (status.workspaces?.length) {
+        for (const w of status.workspaces) console.log(`  - ${w}`);
+      }
       console.log(`  Log: ${status.logFile}`);
     } else {
       console.log("Daemon not running");
     }
+  });
+
+const workspace = program.command("workspace").description("Manage registered workspaces");
+
+workspace
+  .command("list")
+  .description("List workspaces in ~/.codemap/workspaces.json")
+  .option("--json", "JSON output")
+  .action(async (opts: { json?: boolean }) => {
+    const local = listWorkspaces();
+    if (opts.json) {
+      if (await isDaemonReachable()) {
+        const remote = await daemonCall<{ workspaces: typeof local }>("workspace.list");
+        console.log(JSON.stringify(remote, null, 2));
+      } else {
+        console.log(JSON.stringify({ workspaces: local }, null, 2));
+      }
+      return;
+    }
+    for (const w of local) console.log(w.root);
+  });
+
+workspace
+  .command("add")
+  .description("Register workspace and start watching (if daemon running)")
+  .argument("<path>", "Repository root")
+  .option("--json", "JSON output")
+  .action(async (path: string, opts: { json?: boolean }) => {
+    const root = resolve(path);
+    const entry = addWorkspace(root);
+    if (await isDaemonReachable()) {
+      await daemonCall("workspace.add", { root });
+    }
+    const out = opts.json ? JSON.stringify(entry, null, 2) : `Registered ${root}`;
+    console.log(out);
+  });
+
+workspace
+  .command("remove")
+  .description("Unregister workspace and stop watching")
+  .argument("<path>", "Repository root")
+  .option("--json", "JSON output")
+  .action(async (path: string, opts: { json?: boolean }) => {
+    const root = resolve(path);
+    if (await isDaemonReachable()) {
+      await daemonCall("workspace.remove", { root });
+    }
+    const removed = removeWorkspace(root);
+    const out = opts.json ? JSON.stringify({ removed, root }, null, 2) : removed ? `Removed ${root}` : `Not registered: ${root}`;
+    console.log(out);
   });
 
 program

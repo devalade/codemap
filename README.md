@@ -16,7 +16,8 @@ pnpm codemap context "add password reset"
 pnpm codemap search "WorkspaceService"
 pnpm codemap watch   # incremental re-index on save
 pnpm codemap doctor --repair
-codemap daemon start .
+codemap daemon start .          # multi-workspace; socket at ~/.codemap/daemon.sock
+codemap workspace add ../other  # register another repo while daemon runs
 ```
 
 See [`docs/MCP_SETUP.md`](docs/MCP_SETUP.md) for Cursor/Claude integration. Architecture and roadmap: [`docs/`](docs/).

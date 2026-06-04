@@ -121,7 +121,26 @@ Starts MCP server on stdio. IDE config snippet:
 | `restart` | |
 | `status` | Running / not |
 
-Socket: `~/.codemap/daemon.sock`
+Socket: `~/.codemap/daemon.sock` (JSON-RPC, newline-delimited)
+
+| RPC method | Description |
+|------------|-------------|
+| `ping` | Health check |
+| `daemon.status` | Running workspaces + registry |
+| `daemon.shutdown` | Graceful stop |
+| `workspace.add` | Register path + start watch |
+| `workspace.remove` | Stop watch + unregister |
+| `workspace.list` | Registry entries |
+| `workspace.status` | Index stats for one root |
+| `workspace.index` | Trigger full/partial scan |
+
+Registry file: `~/.codemap/workspaces.json`
+
+```bash
+codemap daemon start ./app-a
+codemap workspace add ./app-b
+codemap daemon status --json
+```
 
 ### `codemap doctor [path]`
 
