@@ -1,0 +1,169 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { resolveWorkspaceFile } from "@codemap/core";
+import type { CodeMapDatabase } from "@codemap/storage";
+
+export interface TaskContextOptions {
+  maxFiles?: number;
+  maxSymbols?: number;
+  includeSnippets?: boolean;
+  maxSnippetLines?: number;
+}
+
+export interface TaskContextResult {
+  task: string;
+  workspace: { root: string; status: string; graphVersion: number };
+  files: { path: string; score: number; reason: string; snippet?: string }[];
+  symbols: {
+    qualifiedName: string;
+    kind: string;
+    file: string;
+    score: number;
+    reason: string;
+  }[];
+  patterns: { title: string; description: string; file: string }[];
+  graph: { nodes: string[]; edges: { from: string; to: string }[]; truncated: boolean };
+  warnings: { code: string; message: string; files?: string[] }[];
+  meta: { symbolCount: number; estimatedTokens: number };
+}
+
+export async function getTaskContext(
+  db: CodeMapDatabase,
+  rootPath: string,
+  workspaceId: string,
+  task: string,
+  opts: TaskContextOptions = {},
+): Promise<TaskContextResult> {
+  const maxFiles = opts.maxFiles ?? 12;
+  const maxSymbols = opts.maxSymbols ?? 30;
+  const includeSnippets = opts.includeSnippets ?? true;
+  const maxSnippetLines = opts.maxSnippetLines ?? 40;
+
+  const ws = await db.workspaces.findById(workspaceId);
+  const status = ws?.status ?? "idle";
+
+  const tokens = task
+    .toLowerCase()
+    .split(/[^a-z0-9_./-]+/)
+    .filter((t) => t.length > 2);
+
+  const symbolHits = await db.symbols.ftsSearch(workspaceId, task, maxSymbols * 2);
+
+  const fileScores = new Map<string, { score: number; reasons: string[] }>();
+
+  for (const hit of symbolHits) {
+    const cur = fileScores.get(hit.filePath) ?? { score: 0, reasons: [] };
+    cur.score += hit.score + 2;
+    cur.reasons.push(`symbol: ${hit.qualifiedName}`);
+    fileScores.set(hit.filePath, cur);
+  }
+
+  const allPaths = await db.files.listPaths(workspaceId);
+  for (const p of allPaths) {
+    const lower = p.toLowerCase();
+    let pathScore = 0;
+    for (const t of tokens) {
+      if (lower.includes(t)) pathScore += 1;
+    }
+    if (pathScore > 0) {
+      const cur = fileScores.get(p) ?? { score: 0, reasons: [] };
+      cur.score += pathScore;
+      cur.reasons.push("path token match");
+      fileScores.set(p, cur);
+    }
+  }
+
+  const rankedFiles = [...fileScores.entries()]
+    .sort((a, b) => b[1].score - a[1].score)
+    .slice(0, maxFiles);
+
+  const seedFileIds = new Map<string, string>();
+  for (const [path] of rankedFiles) {
+    const f = await db.files.findByPath(workspaceId, path);
+    if (f) seedFileIds.set(path, f.id);
+  }
+
+  const warnings: TaskContextResult["warnings"] = [];
+  for (const [, fid] of seedFileIds) {
+    const deps = await db.imports.dependents(fid, 1);
+    if (deps.length > 8) {
+      warnings.push({
+        code: "HIGH_FANOUT",
+        message: `File has ${deps.length} direct dependents`,
+        files: deps.slice(0, 5),
+      });
+    }
+  }
+
+  const graphNodes = new Set<string>();
+  const graphEdges: { from: string; to: string }[] = [];
+  for (const [path, fid] of seedFileIds) {
+    graphNodes.add(path);
+    const depPaths = await db.imports.dependencies(fid, 1);
+    for (const to of depPaths) {
+      graphNodes.add(to);
+      graphEdges.push({ from: path, to });
+    }
+  }
+
+  const files: TaskContextResult["files"] = [];
+  for (const [path, { score, reasons }] of rankedFiles) {
+    const entry: TaskContextResult["files"][0] = {
+      path,
+      score: score / Math.max(tokens.length, 1),
+      reason: reasons[0] ?? "ranked",
+    };
+    if (includeSnippets) {
+      try {
+        const abs = resolveWorkspaceFile(rootPath, path);
+        const content = readFileSync(abs, "utf8");
+        const lines = content.split("\n");
+        entry.snippet = lines.slice(0, maxSnippetLines).join("\n");
+      } catch {
+        /* skip snippet */
+      }
+    }
+    files.push(entry);
+  }
+
+  const symbols = symbolHits.slice(0, maxSymbols).map((h) => ({
+    qualifiedName: h.qualifiedName,
+    kind: h.kind,
+    file: h.filePath,
+    score: h.score,
+    reason: "FTS symbol match",
+  }));
+
+  const patterns: TaskContextResult["patterns"] = [];
+  for (const [path] of rankedFiles) {
+    if (path.includes("route") || path.includes("Route")) {
+      patterns.push({
+        title: "Route module",
+        description: "File path suggests HTTP/route registration",
+        file: path,
+      });
+    }
+  }
+
+  let estimatedTokens = Math.ceil(
+    files.reduce((n, f) => n + (f.snippet?.length ?? 0), 0) / 4 + symbols.length * 30,
+  );
+
+  return {
+    task,
+    workspace: { root: rootPath, status, graphVersion: 1 },
+    files,
+    symbols,
+    patterns: patterns.slice(0, 5),
+    graph: {
+      nodes: [...graphNodes],
+      edges: graphEdges,
+      truncated: graphNodes.size > 50,
+    },
+    warnings,
+    meta: {
+      symbolCount: await db.symbols.count(workspaceId),
+      estimatedTokens,
+    },
+  };
+}

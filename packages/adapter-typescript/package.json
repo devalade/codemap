@@ -1,0 +1,27 @@
+{
+  "name": "@codemap/adapter-typescript",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "lint": "echo ok"
+  },
+  "dependencies": {
+    "@codemap/core": "workspace:*",
+    "typescript": "^5.7.3"
+  },
+  "devDependencies": {
+    "vitest": "^3.0.5"
+  },
+  "files": ["dist"]
+}

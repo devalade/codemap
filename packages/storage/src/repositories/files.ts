@@ -131,7 +131,7 @@ function rowToFile(row: Record<string, unknown>): FileRecord {
     language: row.language != null ? String(row.language) : null,
     contentHash: String(row.content_hash),
     sizeBytes: Number(row.size_bytes),
-    mtimeNs: Number(row.mtime_ns),
+    mtimeNs: Number(String(row.mtime_ns)),
     indexedAt: row.indexed_at != null ? String(row.indexed_at) : null,
     analysisStatus: String(row.analysis_status) as FileRecord["analysisStatus"],
     analysisError: row.analysis_error != null ? String(row.analysis_error) : null,

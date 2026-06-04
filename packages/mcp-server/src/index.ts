@@ -2,61 +2,52 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { resolve } from "node:path";
+import { getTaskContext } from "@codemap/context";
 import { openDatabase } from "@codemap/storage";
-import { workspaceId } from "@codemap/core";
 
-function resolveWorkspace(): string {
+function resolveWorkspace(wsArg?: string): string {
+  if (wsArg) return resolve(wsArg);
   const fromEnv = process.env.CODEMAP_WORKSPACE;
   if (fromEnv) return resolve(fromEnv);
   return resolve(process.cwd());
 }
 
+function textResult(data: unknown, isError = false) {
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }],
+    ...(isError ? { isError: true } : {}),
+  };
+}
+
 export async function startMcpServer(): Promise<void> {
   const server = new McpServer({
     name: "codemap",
-    version: "0.1.0",
+    version: "0.2.0",
   });
 
   server.registerTool(
     "codemap_status",
     {
       description: "Indexing status for the CodeMap workspace (Turso/libSQL).",
-      inputSchema: {
-        workspace: z.string().optional().describe("Repository root path"),
-      },
+      inputSchema: { workspace: z.string().optional() },
     },
     async ({ workspace: wsArg }) => {
-      const root = wsArg ? resolve(wsArg) : resolveWorkspace();
+      const root = resolveWorkspace(wsArg);
       const db = await openDatabase(root);
       try {
         const ws = await db.workspaces.findByRoot(root);
-        if (!ws) {
-          return {
-            content: [
-              {
-                type: "text" as const,
-                text: JSON.stringify({ error: "NOT_INDEXED", message: "Run: codemap init && codemap index" }),
-              },
-            ],
-            isError: true,
-          };
-        }
+        if (!ws) return textResult({ error: "NOT_INDEXED", message: "Run: codemap init && codemap index" }, true);
         const counts = await db.files.countByStatus(ws.id);
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify({
-                workspace: ws,
-                dbUrl: db.url,
-                filesTotal: counts.total,
-                filesIndexed: counts.ok,
-                filesPending: counts.pending,
-                filesError: counts.error,
-              }),
-            },
-          ],
-        };
+        const symbolCount = await db.symbols.count(ws.id);
+        return textResult({
+          workspace: ws,
+          dbUrl: db.url,
+          filesTotal: counts.total,
+          filesIndexed: counts.ok,
+          filesPending: counts.pending,
+          filesError: counts.error,
+          symbolCount,
+        });
       } finally {
         db.close();
       }
@@ -66,85 +57,27 @@ export async function startMcpServer(): Promise<void> {
   server.registerTool(
     "get_task_context",
     {
-      description:
-        "Primary context retrieval for a coding task. Returns relevant files and metadata from the Turso index.",
+      description: "Primary context retrieval for a coding task. Returns ranked files, symbols, and dependency graph slice.",
       inputSchema: {
-        task: z.string().describe("What the agent is trying to accomplish"),
+        task: z.string(),
         workspace: z.string().optional(),
         max_files: z.number().optional().default(12),
+        max_symbols: z.number().optional().default(30),
+        include_snippets: z.boolean().optional().default(true),
       },
     },
-    async ({ task, workspace: wsArg, max_files: maxFiles }) => {
-      const root = wsArg ? resolve(wsArg) : resolveWorkspace();
+    async ({ task, workspace: wsArg, max_files, max_symbols, include_snippets }) => {
+      const root = resolveWorkspace(wsArg);
       const db = await openDatabase(root);
       try {
         const ws = await db.workspaces.findByRoot(root);
-        if (!ws) {
-          return {
-            content: [{ type: "text" as const, text: JSON.stringify({ error: "NOT_INDEXED" }) }],
-            isError: true,
-          };
-        }
-
-        const tokens = task
-          .toLowerCase()
-          .split(/[^a-z0-9_./-]+/)
-          .filter((t) => t.length > 2);
-
-        const paths = await db.files.listPaths(ws.id);
-        const scored = paths
-          .map((p) => {
-            const lower = p.toLowerCase();
-            let score = 0;
-            for (const t of tokens) {
-              if (lower.includes(t)) score += 1;
-            }
-            return { path: p, score };
-          })
-          .filter((x) => x.score > 0)
-          .sort((a, b) => b.score - a.score)
-          .slice(0, maxFiles);
-
-        if (scored.length === 0) {
-          const fallback = paths.slice(0, Math.min(maxFiles, 8)).map((p) => ({ path: p, score: 0, reason: "no keyword match" }));
-          return {
-            content: [
-              {
-                type: "text" as const,
-                text: JSON.stringify({
-                  task,
-                  workspace: { root, status: ws.status, graphVersion: 0 },
-                  files: fallback,
-                  symbols: [],
-                  warnings: [{ code: "BROAD_CONTEXT", message: "No keyword matches; returning sample paths" }],
-                  meta: { indexAgeMs: 0 },
-                }),
-              },
-            ],
-          };
-        }
-
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify({
-                task,
-                workspace: { root, status: ws.status, graphVersion: 0 },
-                files: scored.map((f) => ({
-                  path: f.path,
-                  score: f.score / Math.max(tokens.length, 1),
-                  reason: `path matches task tokens`,
-                })),
-                symbols: [],
-                patterns: [],
-                graph: { nodes: [], edges: [], truncated: true },
-                warnings: [],
-                meta: { workspaceId: workspaceId(root) },
-              }),
-            },
-          ],
-        };
+        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        const result = await getTaskContext(db, root, ws.id, task, {
+          maxFiles: max_files,
+          maxSymbols: max_symbols,
+          includeSnippets: include_snippets,
+        });
+        return textResult(result);
       } finally {
         db.close();
       }
@@ -154,7 +87,7 @@ export async function startMcpServer(): Promise<void> {
   server.registerTool(
     "search_code",
     {
-      description: "Search indexed file paths by query string.",
+      description: "Search symbols (FTS) and file paths by query.",
       inputSchema: {
         query: z.string(),
         workspace: z.string().optional(),
@@ -162,19 +95,142 @@ export async function startMcpServer(): Promise<void> {
       },
     },
     async ({ query, workspace: wsArg, limit }) => {
-      const root = wsArg ? resolve(wsArg) : resolveWorkspace();
+      const root = resolveWorkspace(wsArg);
       const db = await openDatabase(root);
       try {
         const ws = await db.workspaces.findByRoot(root);
-        if (!ws) {
-          return { content: [{ type: "text" as const, text: "[]" }], isError: true };
-        }
-        const q = query.toLowerCase();
-        const hits = (await db.files.listPaths(ws.id))
-          .filter((p) => p.toLowerCase().includes(q))
+        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        const symbolHits = await db.symbols.ftsSearch(ws.id, query, limit);
+        const pathHits = (await db.files.listPaths(ws.id))
+          .filter((p) => p.toLowerCase().includes(query.toLowerCase()))
           .slice(0, limit)
           .map((path) => ({ path, match: "path" }));
-        return { content: [{ type: "text" as const, text: JSON.stringify({ hits }) }] };
+        return textResult({ symbols: symbolHits, paths: pathHits });
+      } finally {
+        db.close();
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_symbol",
+    {
+      description: "Resolve a symbol by name or qualified name.",
+      inputSchema: {
+        name: z.string(),
+        workspace: z.string().optional(),
+        file: z.string().optional(),
+      },
+    },
+    async ({ name, workspace: wsArg, file }) => {
+      const root = resolveWorkspace(wsArg);
+      const db = await openDatabase(root);
+      try {
+        const ws = await db.workspaces.findByRoot(root);
+        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        const byQname = await db.symbols.findByQualifiedName(ws.id, name);
+        if (byQname) return textResult({ symbol: byQname });
+        const matches = await db.symbols.findByName(ws.id, name, file);
+        if (matches.length === 0) return textResult({ error: "SYMBOL_NOT_FOUND", name }, true);
+        if (matches.length > 1 && !file) {
+          return textResult({ error: "AMBIGUOUS_SYMBOL", candidates: matches }, true);
+        }
+        return textResult({ symbol: matches[0] });
+      } finally {
+        db.close();
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_definition",
+    {
+      description: "Get definition location for a symbol by qualified name.",
+      inputSchema: {
+        symbol: z.string(),
+        workspace: z.string().optional(),
+      },
+    },
+    async ({ symbol, workspace: wsArg }) => {
+      const root = resolveWorkspace(wsArg);
+      const db = await openDatabase(root);
+      try {
+        const ws = await db.workspaces.findByRoot(root);
+        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        const found = await db.symbols.findByQualifiedName(ws.id, symbol);
+        if (!found) {
+          const matches = await db.symbols.findByName(ws.id, symbol);
+          if (matches.length === 1) return textResult({ definition: matches[0] });
+          return textResult({ error: "SYMBOL_NOT_FOUND", symbol }, true);
+        }
+        return textResult({ definition: found });
+      } finally {
+        db.close();
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_references",
+    {
+      description: "List files that import or depend on the file containing a symbol (MVP: dependency-based).",
+      inputSchema: {
+        symbol: z.string(),
+        workspace: z.string().optional(),
+        limit: z.number().optional().default(50),
+      },
+    },
+    async ({ symbol, workspace: wsArg, limit }) => {
+      const root = resolveWorkspace(wsArg);
+      const db = await openDatabase(root);
+      try {
+        const ws = await db.workspaces.findByRoot(root);
+        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        const found =
+          (await db.symbols.findByQualifiedName(ws.id, symbol)) ??
+          (await db.symbols.findByName(ws.id, symbol))[0];
+        if (!found) return textResult({ error: "SYMBOL_NOT_FOUND" }, true);
+        const dependents = await db.imports.dependents(found.fileId, 2);
+        return textResult({
+          symbol: found.qualifiedName,
+          file: found.filePath,
+          dependentFiles: dependents.slice(0, limit),
+          note: "MVP returns file-level dependents via import graph",
+        });
+      } finally {
+        db.close();
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_related_files",
+    {
+      description: "Files related by import dependency graph.",
+      inputSchema: {
+        path: z.string(),
+        workspace: z.string().optional(),
+        depth: z.number().optional().default(2),
+        direction: z.enum(["dependencies", "dependents", "both"]).optional().default("both"),
+      },
+    },
+    async ({ path, workspace: wsArg, depth, direction }) => {
+      const root = resolveWorkspace(wsArg);
+      const db = await openDatabase(root);
+      try {
+        const ws = await db.workspaces.findByRoot(root);
+        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        const file = await db.files.findByPath(ws.id, path);
+        if (!file) return textResult({ error: "FILE_NOT_FOUND", path }, true);
+        const deps =
+          direction === "dependents"
+            ? []
+            : await db.imports.dependencies(file.id, depth ?? 2);
+        const dependents =
+          direction === "dependencies"
+            ? []
+            : await db.imports.dependents(file.id, depth ?? 2);
+        return textResult({ path, dependencies: deps, dependents });
       } finally {
         db.close();
       }

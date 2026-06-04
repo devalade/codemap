@@ -81,7 +81,7 @@ export function walkRepository(
         language: detectLanguage(name),
         contentHash: fileContentHash(content),
         sizeBytes: stat.size,
-        mtimeNs: Number(stat.mtimeMs) * 1_000_000,
+        mtimeNs: Number(stat.mtimeMs),
       });
     }
   }

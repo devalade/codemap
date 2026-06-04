@@ -17,8 +17,10 @@
     "lint": "echo ok"
   },
   "dependencies": {
+    "@codemap/adapter-typescript": "workspace:*",
     "@codemap/core": "workspace:*",
     "@codemap/storage": "workspace:*",
+    "chokidar": "^4.0.3",
     "ignore": "^6.0.2"
   },
   "files": ["dist"]

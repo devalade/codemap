@@ -5,6 +5,7 @@ import type { CodeMapDatabase } from "@codemap/storage";
 import { openDatabase } from "@codemap/storage";
 import { loadIgnoreRules } from "./ignore.js";
 import { walkRepository } from "./walker.js";
+import { runTypeScriptAnalysis } from "./analyze-pipeline.js";
 import type { FileRecord } from "@codemap/core";
 
 export interface InitResult {
@@ -23,6 +24,9 @@ export interface ScanResult {
   filesUpserted: number;
   filesRemoved: number;
   skippedUnchanged: number;
+  symbolsWritten: number;
+  importsWritten: number;
+  analysisErrors: number;
 }
 
 export class WorkspaceService {
@@ -81,6 +85,8 @@ export class WorkspaceService {
     const ig = loadIgnoreRules(this.rootPath);
     const walked = walkRepository(this.rootPath, ig);
     const keepPaths = new Set<string>();
+    const allPaths: string[] = [];
+    const changedPaths = new Set<string>();
     let filesUpserted = 0;
     let skippedUnchanged = 0;
     const now = new Date().toISOString();
@@ -90,6 +96,7 @@ export class WorkspaceService {
     for (let i = 0; i < walked.length; i++) {
       const w = walked[i]!;
       keepPaths.add(w.path);
+      allPaths.push(w.path);
       opts.onProgress?.({ done: i, total: walked.length, currentPath: w.path });
 
       const id = fileId(wsId, w.path);
@@ -104,6 +111,8 @@ export class WorkspaceService {
           continue;
         }
       }
+
+      changedPaths.add(w.path);
 
       batch.push({
         id,
@@ -131,14 +140,25 @@ export class WorkspaceService {
     }
 
     const filesRemoved = await db.files.deleteNotInPaths(wsId, keepPaths);
+
+    opts.onProgress?.({ done: walked.length, total: walked.length, currentPath: "analyzing TypeScript..." });
+    const analyzeStats = await runTypeScriptAnalysis(
+      db,
+      this.rootPath,
+      allPaths,
+      opts.force ? undefined : changedPaths,
+    );
+
     await db.workspaces.setLastFullScan(wsId, now);
-    opts.onProgress?.({ done: walked.length, total: walked.length });
 
     return {
       filesDiscovered: walked.length,
       filesUpserted,
       filesRemoved,
       skippedUnchanged,
+      symbolsWritten: analyzeStats.symbolsWritten,
+      importsWritten: analyzeStats.importsWritten,
+      analysisErrors: analyzeStats.errors,
     };
   }
 

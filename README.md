@@ -4,7 +4,7 @@ Local context engine for AI coding agents. CodeMap indexes repositories into a s
 
 ## Status
 
-Phase 0 implementation: file indexing, Turso/libSQL storage, CLI, MCP server stub.
+Phase 1 (in progress): file indexing, TypeScript symbol analysis, FTS search, task context, Turso/libSQL storage, CLI, MCP server.
 
 ```bash
 pnpm install
@@ -12,6 +12,9 @@ pnpm build
 pnpm codemap init .
 pnpm codemap index .
 pnpm codemap status
+pnpm codemap context "add password reset"
+pnpm codemap search "WorkspaceService"
+pnpm codemap watch   # incremental re-index on save
 ```
 
 See [`docs/`](docs/) for architecture, schema, MCP tools, and MVP roadmap.

@@ -90,8 +90,29 @@ export interface CodeMapConfig {
   };
 }
 
+export interface ImportRecord {
+  id: string;
+  fileId: string;
+  moduleSpecifier: string;
+  resolvedFileId: string | null;
+  startLine: number;
+  startCol: number;
+  isTypeOnly: boolean;
+}
+
+export interface FileDependencyRecord {
+  id: string;
+  workspaceId: string;
+  fromFileId: string;
+  toFileId: string | null;
+  toModule: string;
+  kind: string;
+}
+
 export type NormalizedEvent =
   | { type: "symbol"; data: SymbolRecord }
+  | { type: "import"; data: ImportRecord }
+  | { type: "dependency"; data: FileDependencyRecord }
   | { type: "diagnostic"; data: { fileId: string; message: string; severity: string } };
 
 export interface ScanProgress {

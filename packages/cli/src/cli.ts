@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { Command } from "commander";
 import { resolve } from "node:path";
-import { WorkspaceService } from "@codemap/indexer";
+import { WorkspaceService, watchWorkspace } from "@codemap/indexer";
+import { getTaskContext } from "@codemap/context";
 import { openDatabase } from "@codemap/storage";
 
 const program = new Command();
@@ -9,7 +10,7 @@ const program = new Command();
 program
   .name("codemap")
   .description("CodeMap — local context engine for AI coding agents (Turso / libSQL)")
-  .version("0.1.0");
+  .version("0.2.0");
 
 program
   .command("init")
@@ -36,7 +37,7 @@ program
 
 program
   .command("index")
-  .description("Index repository files into Turso/libSQL")
+  .description("Index repository files and TypeScript symbols into Turso/libSQL")
   .argument("[path]", "Repository root", ".")
   .option("--full", "Re-index all files (ignore content hash)")
   .option("--json", "JSON output")
@@ -51,7 +52,7 @@ program
         onProgress: opts.json
           ? undefined
           : (p) => {
-              if (p.total > 0 && p.done % 100 === 0) {
+              if (p.total > 0 && p.done % 50 === 0) {
                 process.stderr.write(`\r  ${p.done}/${p.total} ${p.currentPath ?? ""}`.padEnd(80));
               }
             },
@@ -63,12 +64,86 @@ program
         console.log(JSON.stringify(payload, null, 2));
       } else {
         console.log(`Indexed ${result.filesDiscovered} files in ${elapsed}ms`);
-        console.log(`  Upserted: ${result.filesUpserted}`);
-        console.log(`  Skipped:  ${result.skippedUnchanged}`);
-        console.log(`  Removed:  ${result.filesRemoved}`);
+        console.log(`  Upserted:  ${result.filesUpserted}`);
+        console.log(`  Skipped:   ${result.skippedUnchanged}`);
+        console.log(`  Removed:   ${result.filesRemoved}`);
+        console.log(`  Symbols:   ${result.symbolsWritten}`);
+        console.log(`  Imports:   ${result.importsWritten}`);
+        if (result.analysisErrors > 0) {
+          console.log(`  TS errors: ${result.analysisErrors}`);
+        }
       }
     } finally {
       await svc.close();
+    }
+  });
+
+program
+  .command("watch")
+  .description("Watch filesystem and incrementally re-index")
+  .argument("[path]", "Repository root", ".")
+  .option("--debounce <ms>", "Debounce ms", "150")
+  .action(async (path: string, opts: { debounce: string }) => {
+    const root = resolve(path);
+    const stop = await watchWorkspace(root, {
+      debounceMs: Number(opts.debounce),
+      onEvent: (msg) => console.log(msg),
+    });
+    process.on("SIGINT", () => {
+      void stop().then(() => process.exit(0));
+    });
+  });
+
+program
+  .command("context")
+  .description("Preview get_task_context output for a task")
+  .argument("<task>", "Task description")
+  .argument("[path]", "Repository root", ".")
+  .option("--json", "JSON output")
+  .option("--max-files <n>", "Max files", "12")
+  .action(async (task: string, path: string, opts: { json?: boolean; maxFiles: string }) => {
+    const root = resolve(path);
+    const db = await openDatabase(root);
+    try {
+      const ws = await db.workspaces.findByRoot(root);
+      if (!ws) {
+        console.error("Not initialized. Run: codemap init && codemap index");
+        process.exit(1);
+      }
+      const result = await getTaskContext(db, root, ws.id, task, {
+        maxFiles: Number(opts.maxFiles),
+      });
+      console.log(opts.json ? JSON.stringify(result, null, 2) : JSON.stringify(result, null, 2));
+    } finally {
+      db.close();
+    }
+  });
+
+program
+  .command("search")
+  .description("Search symbols and file paths")
+  .argument("<query>", "Search query")
+  .argument("[path]", "Repository root", ".")
+  .option("--json", "JSON output")
+  .option("--limit <n>", "Result limit", "20")
+  .action(async (query: string, path: string, opts: { json?: boolean; limit: string }) => {
+    const root = resolve(path);
+    const db = await openDatabase(root);
+    try {
+      const ws = await db.workspaces.findByRoot(root);
+      if (!ws) {
+        console.error("Not initialized.");
+        process.exit(1);
+      }
+      const limit = Number(opts.limit);
+      const symbols = await db.symbols.ftsSearch(ws.id, query, limit);
+      const paths = (await db.files.listPaths(ws.id))
+        .filter((p) => p.toLowerCase().includes(query.toLowerCase()))
+        .slice(0, limit);
+      const out = { symbols, paths };
+      console.log(opts.json ? JSON.stringify(out, null, 2) : JSON.stringify(out, null, 2));
+    } finally {
+      db.close();
     }
   });
 
@@ -87,6 +162,7 @@ program
         process.exit(1);
       }
       const counts = await db.files.countByStatus(ws.id);
+      const symbolCount = await db.symbols.count(ws.id);
       const report = {
         workspace: ws,
         dbUrl: db.url,
@@ -94,6 +170,7 @@ program
         filesIndexed: counts.ok,
         filesPending: counts.pending,
         filesError: counts.error,
+        symbolCount,
       };
       if (opts.json) {
         console.log(JSON.stringify(report, null, 2));
@@ -104,6 +181,7 @@ program
         console.log(
           `Files:     ${counts.ok} indexed / ${counts.total} total (${counts.pending} pending, ${counts.error} errors)`,
         );
+        console.log(`Symbols:   ${symbolCount}`);
       }
     } finally {
       db.close();
