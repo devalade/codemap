@@ -108,7 +108,7 @@ export async function runLanguageAnalysis(
     importsWritten += stats.imports;
   }
 
-  const goResults = analyzeGoFiles(rootPath, wsId, pathsToAnalyze);
+  const goResults = await analyzeGoFiles(rootPath, wsId, pathsToAnalyze);
   for (const file of goResults) {
     if (!analyzeSet.has(file.filePath)) continue;
     if (file.error) {

@@ -164,7 +164,7 @@ Resolution order:
 |----------|--------------|-----------------|-------------|
 | TypeScript / JS | `typescript` programmatic API | `tsconfig.json`, solution-style refs | Per-file + project service |
 | Python | **Pyright LSP** (symbols) + stdlib AST (imports); AST-only fallback | `pyproject.toml`, venv | Per-file via langserver session |
-| Go | `golang.org/x/tools/go/packages` | `go.mod` | Package-level cache |
+| Go | **go/packages** via `extract` helper; regex fallback | `go.mod` | `go run` per batch when `go` on PATH |
 | Rust | `rust-analyzer` LSP | `Cargo.toml` | crate + affected modules |
 | Java | jdtls | Maven/Gradle | module graph |
 | C# | Roslyn | `.sln` / `.csproj` | project load |

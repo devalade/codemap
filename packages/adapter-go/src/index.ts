@@ -1,1 +1,1 @@
-export { analyzeGoFiles, type GoFileAnalysis } from "./analyze.js";
+export { analyzeGoFiles, isGoAvailable, type GoFileAnalysis } from "./analyze.js";
