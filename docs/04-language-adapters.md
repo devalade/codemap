@@ -165,7 +165,7 @@ Resolution order:
 | TypeScript / JS | `typescript` programmatic API | `tsconfig.json`, solution-style refs | Per-file + project service |
 | Python | **Pyright LSP** (symbols) + stdlib AST (imports); AST-only fallback | `pyproject.toml`, venv | Per-file via langserver session |
 | Go | **go/packages** via `extract` helper; regex fallback | `go.mod` | `go run` per batch when `go` on PATH |
-| Rust | `rust-analyzer` LSP | `Cargo.toml` | crate + affected modules |
+| Rust | **rust-analyzer** LSP for symbols; regex for `use` | `Cargo.toml` | Per-batch langserver when `rust-analyzer` on PATH |
 | Java | jdtls | Maven/Gradle | module graph |
 | C# | Roslyn | `.sln` / `.csproj` | project load |
 

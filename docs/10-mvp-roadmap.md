@@ -54,7 +54,7 @@ Production-grade foundation in phases. Each phase ships usable software; later p
 
 | Deliverable | Details |
 |-------------|---------|
-| Rust adapter | rust-analyzer LSP pool |
+| Rust adapter | rust-analyzer LSP + regex fallback (done) |
 | Agent-written summaries | MCP `set_symbol_summary` + staleness anchors (done) |
 | Keyword config | `codemap.keywords.toml` for task expansion |
 | Context tuning | Golden tests for 20 task fixtures |

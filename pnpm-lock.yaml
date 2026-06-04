@@ -33,6 +33,12 @@ importers:
         specifier: ^1.1.400
         version: 1.1.410
 
+  packages/adapter-rust:
+    dependencies:
+      '@codemap/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/adapter-typescript:
     dependencies:
       '@codemap/core':
@@ -103,6 +109,9 @@ importers:
       '@codemap/adapter-python':
         specifier: workspace:*
         version: link:../adapter-python
+      '@codemap/adapter-rust':
+        specifier: workspace:*
+        version: link:../adapter-rust
       '@codemap/adapter-typescript':
         specifier: workspace:*
         version: link:../adapter-typescript
