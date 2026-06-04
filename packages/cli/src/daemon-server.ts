@@ -3,14 +3,13 @@ import { existsSync, mkdirSync, unlinkSync, appendFileSync, writeFileSync } from
 import { resolve } from "node:path";
 import { openDatabase } from "@codemap/storage";
 import { watchWorkspace, WorkspaceService } from "@codemap/indexer";
-import { formatResponse, parseLine } from "./daemon-protocol.js";
+import { formatResponse, parseLine, codemapHome, daemonLogFile, daemonMetaFile, daemonSocketFile } from "@codemap/daemon";
 import {
   addWorkspace,
   listWorkspaces,
   loadRegistry,
   removeWorkspace,
 } from "./workspace-registry.js";
-import { codemapHome, daemonLogFile, daemonMetaFile, daemonSocketFile } from "./codemap-home.js";
 
 interface WatchedWorkspace {
   root: string;

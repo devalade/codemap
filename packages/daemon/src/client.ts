@@ -1,13 +1,18 @@
 import { connect } from "node:net";
 import { existsSync } from "node:fs";
-import type { JsonRpcRequest, JsonRpcResponse } from "./daemon-protocol.js";
-import { daemonSocketFile } from "./codemap-home.js";
+import type { JsonRpcRequest, JsonRpcResponse } from "./protocol.js";
+import { daemonSocketFile } from "./paths.js";
 
 export function socketPath(): string {
   return daemonSocketFile();
 }
 
+export function daemonEnabled(): boolean {
+  return process.env.CODEMAP_USE_DAEMON !== "0";
+}
+
 export function isDaemonReachable(sock = socketPath()): Promise<boolean> {
+  if (!daemonEnabled()) return Promise.resolve(false);
   if (!existsSync(sock)) return Promise.resolve(false);
   return daemonCall("ping", {}, sock)
     .then(() => true)

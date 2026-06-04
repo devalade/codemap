@@ -9,14 +9,15 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { daemonCall, isDaemonReachable } from "./daemon-client.js";
 import {
   codemapHome,
+  daemonCall,
   daemonLogFile,
   daemonMetaFile,
   daemonPidFile,
   daemonSocketFile,
-} from "./codemap-home.js";
+  isDaemonReachable,
+} from "@codemap/daemon";
 import { writeDaemonMeta } from "./daemon-server.js";
 import { addWorkspace } from "./workspace-registry.js";
 

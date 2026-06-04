@@ -68,6 +68,16 @@ codemap workspace add /path/to/other-repo
 codemap daemon status
 ```
 
+## Daemon integration
+
+When `codemap daemon start` is running, the MCP server automatically:
+
+1. Registers `CODEMAP_WORKSPACE` with the daemon (`workspace.add`)
+2. Keeps the index fresh via background watch
+3. Reports `daemon.connected` / `daemon.watching` in `codemap_status`
+
+Disable with `CODEMAP_USE_DAEMON=0`.
+
 ## Primary tool
 
 Use **`get_task_context`** at the start of each task with a natural-language description:

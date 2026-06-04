@@ -13,6 +13,7 @@
     "lint": "echo ok"
   },
   "dependencies": {
+    "@codemap/daemon": "workspace:*",
     "@codemap/context": "workspace:*",
     "@codemap/core": "workspace:*",
     "@codemap/indexer": "workspace:*",

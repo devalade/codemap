@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { codemapHome, workspacesRegistryFile } from "./codemap-home.js";
+import { codemapHome, workspacesRegistryFile } from "@codemap/daemon";
 
 export interface RegisteredWorkspace {
   root: string;

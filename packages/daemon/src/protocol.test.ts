@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatResponse, parseLine } from "./daemon-protocol.js";
+import { formatResponse, parseLine } from "./protocol.js";
 
 describe("daemon protocol", () => {
   it("round-trips JSON-RPC line", () => {

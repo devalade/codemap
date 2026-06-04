@@ -6,7 +6,7 @@ import { getTaskContext } from "@codemap/context";
 import { openDatabase, runDoctor } from "@codemap/storage";
 import { daemonStart, daemonStatus, daemonStop } from "./daemon.js";
 import { runDaemonForeground } from "./daemon-server.js";
-import { daemonCall, isDaemonReachable } from "./daemon-client.js";
+import { daemonCall, isDaemonReachable } from "@codemap/daemon";
 import {
   addWorkspace,
   listWorkspaces,

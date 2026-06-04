@@ -20,7 +20,7 @@ codemap daemon start .          # multi-workspace; socket at ~/.codemap/daemon.s
 codemap workspace add ../other  # register another repo while daemon runs
 ```
 
-See [`docs/MCP_SETUP.md`](docs/MCP_SETUP.md) for Cursor/Claude integration. Architecture and roadmap: [`docs/`](docs/).
+See [`docs/MCP_SETUP.md`](docs/MCP_SETUP.md) for Cursor/Claude integration. With the daemon running, MCP tools auto-attach to keep the index warm. Architecture and roadmap: [`docs/`](docs/).
 
 ## Agent-written summaries
 

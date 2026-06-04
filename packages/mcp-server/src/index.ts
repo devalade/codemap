@@ -1,21 +1,15 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { resolve } from "node:path";
 import {
   deleteAgentSymbolSummary,
   getAgentSymbolSummary,
   getTaskContext,
   setAgentSymbolSummary,
 } from "@codemap/context";
-import { openDatabase } from "@codemap/storage";
-
-function resolveWorkspace(wsArg?: string): string {
-  if (wsArg) return resolve(wsArg);
-  const fromEnv = process.env.CODEMAP_WORKSPACE;
-  if (fromEnv) return resolve(fromEnv);
-  return resolve(process.cwd());
-}
+import { fetchDaemonWorkspaceStatus } from "@codemap/daemon";
+import type { CodeMapDatabase } from "@codemap/storage";
+import { runWithWorkspace } from "./workspace-session.js";
 
 function textResult(data: unknown, isError = false) {
   return {
@@ -25,7 +19,7 @@ function textResult(data: unknown, isError = false) {
 }
 
 async function resolveSymbol(
-  db: Awaited<ReturnType<typeof openDatabase>>,
+  db: CodeMapDatabase,
   workspaceId: string,
   name: string,
   file?: string,
@@ -40,7 +34,7 @@ async function resolveSymbol(
 export async function startMcpServer(): Promise<void> {
   const server = new McpServer({
     name: "codemap",
-    version: "0.4.0",
+    version: "0.5.0",
   });
 
   server.registerTool(
@@ -50,25 +44,33 @@ export async function startMcpServer(): Promise<void> {
       inputSchema: { workspace: z.string().optional() },
     },
     async ({ workspace: wsArg }) => {
-      const root = resolveWorkspace(wsArg);
-      const db = await openDatabase(root);
-      try {
+      return runWithWorkspace(wsArg, async ({ root, db, session }) => {
+        const remote = await fetchDaemonWorkspaceStatus(root);
         const ws = await db.workspaces.findByRoot(root);
-        if (!ws) return textResult({ error: "NOT_INDEXED", message: "Run: codemap init && codemap index" }, true);
+        if (!ws) {
+          return textResult(
+            {
+              error: "NOT_INDEXED",
+              message: "Run: codemap init && codemap index (or: codemap daemon start .)",
+              daemon: session.daemon,
+            },
+            true,
+          );
+        }
         const counts = await db.files.countByStatus(ws.id);
         const symbolCount = await db.symbols.count(ws.id);
         return textResult({
           workspace: ws,
           dbUrl: db.url,
+          daemon: session.daemon,
           filesTotal: counts.total,
           filesIndexed: counts.ok,
           filesPending: counts.pending,
           filesError: counts.error,
           symbolCount,
+          ...(remote && !remote.error ? { daemonWorkspace: remote } : {}),
         });
-      } finally {
-        db.close();
-      }
+      });
     },
   );
 
@@ -90,21 +92,17 @@ export async function startMcpServer(): Promise<void> {
       },
     },
     async ({ task, workspace: wsArg, max_files, max_symbols, include_snippets, include_summaries }) => {
-      const root = resolveWorkspace(wsArg);
-      const db = await openDatabase(root);
-      try {
+      return runWithWorkspace(wsArg, async ({ root, db, session }) => {
         const ws = await db.workspaces.findByRoot(root);
-        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        if (!ws) return textResult({ error: "NOT_INDEXED", daemon: session.daemon }, true);
         const result = await getTaskContext(db, root, ws.id, task, {
           maxFiles: max_files,
           maxSymbols: max_symbols,
           includeSnippets: include_snippets,
           includeSummaries: include_summaries,
         });
-        return textResult(result);
-      } finally {
-        db.close();
-      }
+        return textResult({ daemon: session.daemon, ...result });
+      });
     },
   );
 
@@ -119,20 +117,16 @@ export async function startMcpServer(): Promise<void> {
       },
     },
     async ({ query, workspace: wsArg, limit }) => {
-      const root = resolveWorkspace(wsArg);
-      const db = await openDatabase(root);
-      try {
+      return runWithWorkspace(wsArg, async ({ root, db, session }) => {
         const ws = await db.workspaces.findByRoot(root);
-        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        if (!ws) return textResult({ error: "NOT_INDEXED", daemon: session.daemon }, true);
         const symbolHits = await db.symbols.ftsSearch(ws.id, query, limit);
         const pathHits = (await db.files.listPaths(ws.id))
           .filter((p) => p.toLowerCase().includes(query.toLowerCase()))
           .slice(0, limit)
           .map((path) => ({ path, match: "path" }));
         return textResult({ symbols: symbolHits, paths: pathHits });
-      } finally {
-        db.close();
-      }
+      });
     },
   );
 
@@ -152,11 +146,9 @@ export async function startMcpServer(): Promise<void> {
       },
     },
     async ({ name, workspace: wsArg, file, include_summary }) => {
-      const root = resolveWorkspace(wsArg);
-      const db = await openDatabase(root);
-      try {
+      return runWithWorkspace(wsArg, async ({ root, db, session }) => {
         const ws = await db.workspaces.findByRoot(root);
-        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        if (!ws) return textResult({ error: "NOT_INDEXED", daemon: session.daemon }, true);
         let symbol = await resolveSymbol(db, ws.id, name, file);
         if (!symbol) {
           const matches = await db.symbols.findByName(ws.id, name, file);
@@ -169,9 +161,7 @@ export async function startMcpServer(): Promise<void> {
         const summary =
           include_summary ? await getAgentSymbolSummary(db, root, symbol) : undefined;
         return textResult({ symbol, summary: summary ?? null });
-      } finally {
-        db.close();
-      }
+      });
     },
   );
 
@@ -193,11 +183,9 @@ export async function startMcpServer(): Promise<void> {
       },
     },
     async ({ name, summary, workspace: wsArg, file, content_hash, source }) => {
-      const root = resolveWorkspace(wsArg);
-      const db = await openDatabase(root);
-      try {
+      return runWithWorkspace(wsArg, async ({ root, db, session }) => {
         const ws = await db.workspaces.findByRoot(root);
-        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        if (!ws) return textResult({ error: "NOT_INDEXED", daemon: session.daemon }, true);
         let symbol = await resolveSymbol(db, ws.id, name, file);
         if (!symbol) {
           const matches = await db.symbols.findByName(ws.id, name, file);
@@ -212,9 +200,7 @@ export async function startMcpServer(): Promise<void> {
           source,
         });
         return textResult({ symbolId: symbol.id, summary: stored });
-      } finally {
-        db.close();
-      }
+      });
     },
   );
 
@@ -229,18 +215,14 @@ export async function startMcpServer(): Promise<void> {
       },
     },
     async ({ name, workspace: wsArg, file }) => {
-      const root = resolveWorkspace(wsArg);
-      const db = await openDatabase(root);
-      try {
+      return runWithWorkspace(wsArg, async ({ root, db, session }) => {
         const ws = await db.workspaces.findByRoot(root);
-        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        if (!ws) return textResult({ error: "NOT_INDEXED", daemon: session.daemon }, true);
         const symbol = await resolveSymbol(db, ws.id, name, file);
         if (!symbol) return textResult({ error: "SYMBOL_NOT_FOUND", name }, true);
         const deleted = await deleteAgentSymbolSummary(db, symbol.id);
         return textResult({ deleted, symbolId: symbol.id });
-      } finally {
-        db.close();
-      }
+      });
     },
   );
 
@@ -254,11 +236,9 @@ export async function startMcpServer(): Promise<void> {
       },
     },
     async ({ symbol, workspace: wsArg }) => {
-      const root = resolveWorkspace(wsArg);
-      const db = await openDatabase(root);
-      try {
+      return runWithWorkspace(wsArg, async ({ root, db, session }) => {
         const ws = await db.workspaces.findByRoot(root);
-        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        if (!ws) return textResult({ error: "NOT_INDEXED", daemon: session.daemon }, true);
         const found = await db.symbols.findByQualifiedName(ws.id, symbol);
         if (!found) {
           const matches = await db.symbols.findByName(ws.id, symbol);
@@ -266,9 +246,7 @@ export async function startMcpServer(): Promise<void> {
           return textResult({ error: "SYMBOL_NOT_FOUND", symbol }, true);
         }
         return textResult({ definition: found });
-      } finally {
-        db.close();
-      }
+      });
     },
   );
 
@@ -283,11 +261,9 @@ export async function startMcpServer(): Promise<void> {
       },
     },
     async ({ symbol, workspace: wsArg, limit }) => {
-      const root = resolveWorkspace(wsArg);
-      const db = await openDatabase(root);
-      try {
+      return runWithWorkspace(wsArg, async ({ root, db, session }) => {
         const ws = await db.workspaces.findByRoot(root);
-        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        if (!ws) return textResult({ error: "NOT_INDEXED", daemon: session.daemon }, true);
         const found =
           (await db.symbols.findByQualifiedName(ws.id, symbol)) ??
           (await db.symbols.findByName(ws.id, symbol))[0];
@@ -299,9 +275,7 @@ export async function startMcpServer(): Promise<void> {
           dependentFiles: dependents.slice(0, limit),
           note: "MVP returns file-level dependents via import graph",
         });
-      } finally {
-        db.close();
-      }
+      });
     },
   );
 
@@ -317,11 +291,9 @@ export async function startMcpServer(): Promise<void> {
       },
     },
     async ({ path, workspace: wsArg, depth, direction }) => {
-      const root = resolveWorkspace(wsArg);
-      const db = await openDatabase(root);
-      try {
+      return runWithWorkspace(wsArg, async ({ root, db, session }) => {
         const ws = await db.workspaces.findByRoot(root);
-        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        if (!ws) return textResult({ error: "NOT_INDEXED", daemon: session.daemon }, true);
         const file = await db.files.findByPath(ws.id, path);
         if (!file) return textResult({ error: "FILE_NOT_FOUND", path }, true);
         const deps =
@@ -333,9 +305,7 @@ export async function startMcpServer(): Promise<void> {
             ? []
             : await db.imports.dependents(file.id, depth ?? 2);
         return textResult({ path, dependencies: deps, dependents });
-      } finally {
-        db.close();
-      }
+      });
     },
   );
 
@@ -351,11 +321,9 @@ export async function startMcpServer(): Promise<void> {
       },
     },
     async ({ symbol, workspace: wsArg, direction, depth }) => {
-      const root = resolveWorkspace(wsArg);
-      const db = await openDatabase(root);
-      try {
+      return runWithWorkspace(wsArg, async ({ root, db, session }) => {
         const ws = await db.workspaces.findByRoot(root);
-        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        if (!ws) return textResult({ error: "NOT_INDEXED", daemon: session.daemon }, true);
         const found = await resolveSymbol(db, ws.id, symbol);
         if (!found) return textResult({ error: "SYMBOL_NOT_FOUND", symbol }, true);
 
@@ -370,9 +338,7 @@ export async function startMcpServer(): Promise<void> {
           callers: related.filter((s) => callerIds.includes(s.id)),
           callees: related.filter((s) => calleeIds.includes(s.id)),
         });
-      } finally {
-        db.close();
-      }
+      });
     },
   );
 
@@ -387,11 +353,9 @@ export async function startMcpServer(): Promise<void> {
       },
     },
     async ({ symbol, workspace: wsArg, limit }) => {
-      const root = resolveWorkspace(wsArg);
-      const db = await openDatabase(root);
-      try {
+      return runWithWorkspace(wsArg, async ({ root, db, session }) => {
         const ws = await db.workspaces.findByRoot(root);
-        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        if (!ws) return textResult({ error: "NOT_INDEXED", daemon: session.daemon }, true);
         const found = await resolveSymbol(db, ws.id, symbol);
         if (!found) return textResult({ error: "SYMBOL_NOT_FOUND", symbol }, true);
 
@@ -402,9 +366,7 @@ export async function startMcpServer(): Promise<void> {
           implementations: impls,
           count: implIds.length,
         });
-      } finally {
-        db.close();
-      }
+      });
     },
   );
 
@@ -420,20 +382,16 @@ export async function startMcpServer(): Promise<void> {
       },
     },
     async ({ symbol, workspace: wsArg, depth, limit }) => {
-      const root = resolveWorkspace(wsArg);
-      const db = await openDatabase(root);
-      try {
+      return runWithWorkspace(wsArg, async ({ root, db, session }) => {
         const ws = await db.workspaces.findByRoot(root);
-        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        if (!ws) return textResult({ error: "NOT_INDEXED", daemon: session.daemon }, true);
         const found = await resolveSymbol(db, ws.id, symbol);
         if (!found) return textResult({ error: "SYMBOL_NOT_FOUND", symbol }, true);
 
         const depIds = await db.graph.findDependents(found.id, depth ?? 3);
         const dependents = (await db.symbols.findByIds(depIds)).slice(0, limit);
         return textResult({ symbol: found, dependents, total: depIds.length });
-      } finally {
-        db.close();
-      }
+      });
     },
   );
 
