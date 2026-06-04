@@ -87,6 +87,18 @@ export class SymbolRepository {
     }
   }
 
+  async findByIds(ids: string[]): Promise<(SymbolRecord & { filePath: string })[]> {
+    if (ids.length === 0) return [];
+    const placeholders = ids.map(() => "?").join(",");
+    const result = await this.client.execute({
+      sql: `SELECT s.*, f.path as file_path FROM symbols s
+            JOIN files f ON f.id = s.file_id
+            WHERE s.id IN (${placeholders})`,
+      args: ids,
+    });
+    return result.rows.map((r) => rowToSymbol(r));
+  }
+
   async count(workspaceId: string): Promise<number> {
     const r = await this.client.execute({
       sql: "SELECT COUNT(*) as c FROM symbols WHERE workspace_id = ?",

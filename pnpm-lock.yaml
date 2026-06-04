@@ -18,6 +18,12 @@ importers:
         specifier: ^3.0.5
         version: 3.2.6(@types/node@22.19.19)(tsx@4.22.4)
 
+  packages/adapter-python:
+    dependencies:
+      '@codemap/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/adapter-typescript:
     dependencies:
       '@codemap/core':
@@ -77,6 +83,9 @@ importers:
 
   packages/indexer:
     dependencies:
+      '@codemap/adapter-python':
+        specifier: workspace:*
+        version: link:../adapter-python
       '@codemap/adapter-typescript':
         specifier: workspace:*
         version: link:../adapter-typescript

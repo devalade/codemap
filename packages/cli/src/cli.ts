@@ -3,14 +3,14 @@ import { Command } from "commander";
 import { resolve } from "node:path";
 import { WorkspaceService, watchWorkspace } from "@codemap/indexer";
 import { getTaskContext } from "@codemap/context";
-import { openDatabase } from "@codemap/storage";
+import { openDatabase, runDoctor } from "@codemap/storage";
 
 const program = new Command();
 
 program
   .name("codemap")
   .description("CodeMap — local context engine for AI coding agents (Turso / libSQL)")
-  .version("0.2.0");
+  .version("0.3.0");
 
 program
   .command("init")
@@ -69,8 +69,9 @@ program
         console.log(`  Removed:   ${result.filesRemoved}`);
         console.log(`  Symbols:   ${result.symbolsWritten}`);
         console.log(`  Imports:   ${result.importsWritten}`);
+        console.log(`  Calls:     ${result.callsWritten ?? 0}`);
         if (result.analysisErrors > 0) {
-          console.log(`  TS errors: ${result.analysisErrors}`);
+          console.log(`  Errors:    ${result.analysisErrors}`);
         }
       }
     } finally {
@@ -183,6 +184,40 @@ program
         );
         console.log(`Symbols:   ${symbolCount}`);
       }
+    } finally {
+      db.close();
+    }
+  });
+
+program
+  .command("doctor")
+  .description("Validate and repair the Turso index")
+  .argument("[path]", "Repository root", ".")
+  .option("--repair", "Fix orphans and rebuild FTS")
+  .option("--json", "JSON output")
+  .action(async (path: string, opts: { repair?: boolean; json?: boolean }) => {
+    const root = resolve(path);
+    const db = await openDatabase(root);
+    try {
+      const ws = await db.workspaces.findByRoot(root);
+      if (!ws) {
+        console.error("Not initialized.");
+        process.exit(1);
+      }
+      const report = await runDoctor(db, ws.id, !!opts.repair);
+      if (opts.json) {
+        console.log(JSON.stringify(report, null, 2));
+      } else {
+        console.log(report.ok ? "Index OK" : "Issues found:");
+        for (const issue of report.issues) {
+          console.log(`  [${issue.code}] ${issue.message}${issue.count != null ? ` (${issue.count})` : ""}`);
+        }
+        for (const r of report.repairs) {
+          console.log(`  Repaired: ${r}`);
+        }
+        console.log(`Schema version: ${report.schemaVersion}`);
+      }
+      if (!report.ok && !opts.repair) process.exit(1);
     } finally {
       db.close();
     }

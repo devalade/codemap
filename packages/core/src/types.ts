@@ -109,6 +109,25 @@ export interface FileDependencyRecord {
   kind: string;
 }
 
+export interface CallEdgeInput {
+  id: string;
+  workspaceId: string;
+  callerSymbolId: string;
+  calleeSymbolId: string | null;
+  calleeName: string;
+  fileId: string;
+  startLine: number;
+  startCol: number;
+}
+
+export interface SymbolRelationInput {
+  id: string;
+  workspaceId: string;
+  fromSymbolId: string;
+  toSymbolId: string;
+  kind: "implements" | "extends" | "inherits";
+}
+
 export type NormalizedEvent =
   | { type: "symbol"; data: SymbolRecord }
   | { type: "import"; data: ImportRecord }

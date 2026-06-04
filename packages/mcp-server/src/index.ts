@@ -19,10 +19,23 @@ function textResult(data: unknown, isError = false) {
   };
 }
 
+async function resolveSymbol(
+  db: Awaited<ReturnType<typeof openDatabase>>,
+  workspaceId: string,
+  name: string,
+  file?: string,
+) {
+  const byQname = await db.symbols.findByQualifiedName(workspaceId, name);
+  if (byQname) return byQname;
+  const matches = await db.symbols.findByName(workspaceId, name, file);
+  if (matches.length === 1) return matches[0]!;
+  return null;
+}
+
 export async function startMcpServer(): Promise<void> {
   const server = new McpServer({
     name: "codemap",
-    version: "0.2.0",
+    version: "0.3.0",
   });
 
   server.registerTool(
@@ -231,6 +244,104 @@ export async function startMcpServer(): Promise<void> {
             ? []
             : await db.imports.dependents(file.id, depth ?? 2);
         return textResult({ path, dependencies: deps, dependents });
+      } finally {
+        db.close();
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_call_hierarchy",
+    {
+      description: "Call hierarchy for a symbol (callers and callees up to depth).",
+      inputSchema: {
+        symbol: z.string(),
+        workspace: z.string().optional(),
+        direction: z.enum(["incoming", "outgoing", "both"]).optional().default("both"),
+        depth: z.number().optional().default(3),
+      },
+    },
+    async ({ symbol, workspace: wsArg, direction, depth }) => {
+      const root = resolveWorkspace(wsArg);
+      const db = await openDatabase(root);
+      try {
+        const ws = await db.workspaces.findByRoot(root);
+        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        const found = await resolveSymbol(db, ws.id, symbol);
+        if (!found) return textResult({ error: "SYMBOL_NOT_FOUND", symbol }, true);
+
+        const callerIds =
+          direction === "outgoing" ? [] : await db.graph.callers(found.id, depth ?? 3);
+        const calleeIds =
+          direction === "incoming" ? [] : await db.graph.callees(found.id, depth ?? 3);
+
+        const related = await db.symbols.findByIds([found.id, ...callerIds, ...calleeIds]);
+        return textResult({
+          root: found,
+          callers: related.filter((s) => callerIds.includes(s.id)),
+          callees: related.filter((s) => calleeIds.includes(s.id)),
+        });
+      } finally {
+        db.close();
+      }
+    },
+  );
+
+  server.registerTool(
+    "find_implementation",
+    {
+      description: "Find symbols that implement an interface (or extend a class).",
+      inputSchema: {
+        symbol: z.string(),
+        workspace: z.string().optional(),
+        limit: z.number().optional().default(25),
+      },
+    },
+    async ({ symbol, workspace: wsArg, limit }) => {
+      const root = resolveWorkspace(wsArg);
+      const db = await openDatabase(root);
+      try {
+        const ws = await db.workspaces.findByRoot(root);
+        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        const found = await resolveSymbol(db, ws.id, symbol);
+        if (!found) return textResult({ error: "SYMBOL_NOT_FOUND", symbol }, true);
+
+        const implIds = await db.graph.implementations(found.id);
+        const impls = (await db.symbols.findByIds(implIds)).slice(0, limit);
+        return textResult({
+          interface: found,
+          implementations: impls,
+          count: implIds.length,
+        });
+      } finally {
+        db.close();
+      }
+    },
+  );
+
+  server.registerTool(
+    "find_dependents",
+    {
+      description: "Symbols and relations that depend on this symbol (callers + implementors).",
+      inputSchema: {
+        symbol: z.string(),
+        workspace: z.string().optional(),
+        depth: z.number().optional().default(3),
+        limit: z.number().optional().default(50),
+      },
+    },
+    async ({ symbol, workspace: wsArg, depth, limit }) => {
+      const root = resolveWorkspace(wsArg);
+      const db = await openDatabase(root);
+      try {
+        const ws = await db.workspaces.findByRoot(root);
+        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        const found = await resolveSymbol(db, ws.id, symbol);
+        if (!found) return textResult({ error: "SYMBOL_NOT_FOUND", symbol }, true);
+
+        const depIds = await db.graph.findDependents(found.id, depth ?? 3);
+        const dependents = (await db.symbols.findByIds(depIds)).slice(0, limit);
+        return textResult({ symbol: found, dependents, total: depIds.length });
       } finally {
         db.close();
       }

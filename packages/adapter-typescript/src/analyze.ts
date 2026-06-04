@@ -4,10 +4,12 @@ import {
   blake3Hex,
   fileId,
   symbolId,
+  type CallEdgeInput,
   type FileDependencyRecord,
   type ImportRecord,
   type SymbolKind,
   type SymbolRecord,
+  type SymbolRelationInput,
 } from "@codemap/core";
 
 export interface FileAnalysis {
@@ -15,6 +17,8 @@ export interface FileAnalysis {
   symbols: SymbolRecord[];
   imports: ImportRecord[];
   dependencies: FileDependencyRecord[];
+  calls: CallEdgeInput[];
+  relations: SymbolRelationInput[];
 }
 
 export interface ProjectAnalysis {
@@ -83,6 +87,9 @@ export function analyzeTypeScriptProject(
     const symbols: SymbolRecord[] = [];
     const imports: ImportRecord[] = [];
     const dependencies: FileDependencyRecord[] = [];
+    const calls: CallEdgeInput[] = [];
+    const relations: SymbolRelationInput[] = [];
+    const symbolByStart = new Map<number, string>();
 
     const visit = (node: ts.Node): void => {
       if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
@@ -104,8 +111,10 @@ export function analyzeTypeScriptProject(
           const startByte = decl.getStart(source);
           const qualifiedName = getQualifiedName(checker, symbol);
 
+          const sid = symbolId(workspaceId, relPath, kind, qualifiedName, startByte);
+          symbolByStart.set(startByte, sid);
           symbols.push({
-            id: symbolId(workspaceId, relPath, kind, qualifiedName, startByte),
+            id: sid,
             workspaceId,
             fileId: fid,
             kind,
@@ -116,14 +125,22 @@ export function analyzeTypeScriptProject(
             visibility: getVisibility(node),
             contentHash: null,
           });
+
+          if (ts.isClassDeclaration(node) && node.heritageClauses) {
+            collectHeritage(node, sid, checker, workspaceId, root, relations);
+          }
         }
+      }
+
+      if (ts.isCallExpression(node)) {
+        collectCall(node, source, fid, workspaceId, root, checker, symbolByStart, calls);
       }
 
       ts.forEachChild(node, visit);
     };
 
     visit(source);
-    files.push({ filePath: relPath, symbols, imports, dependencies });
+    files.push({ filePath: relPath, symbols, imports, dependencies, calls, relations });
   }
 
   return { files, errors };
@@ -195,6 +212,104 @@ function getSignatureText(checker: ts.TypeChecker, symbol: ts.Symbol): string | 
   } catch {
     return null;
   }
+}
+
+function collectHeritage(
+  node: ts.ClassDeclaration,
+  classSymbolId: string,
+  checker: ts.TypeChecker,
+  workspaceId: string,
+  root: string,
+  relations: SymbolRelationInput[],
+): void {
+  for (const clause of node.heritageClauses ?? []) {
+    const kind = clause.token === ts.SyntaxKind.ImplementsKeyword ? "implements" : "extends";
+    for (const type of clause.types) {
+      const typeSymbol = checker.getSymbolAtLocation(type.expression);
+      if (!typeSymbol?.valueDeclaration) continue;
+      const d = typeSymbol.valueDeclaration;
+      const relPath = relative(root, d.getSourceFile().fileName).split("\\").join("/");
+      const qn = checker.symbolToString(typeSymbol);
+      const toSymbolId = symbolId(workspaceId, relPath, "interface", qn, d.getStart());
+      relations.push({
+        id: blake3Hex(`${classSymbolId}:${kind}:${toSymbolId}`),
+        workspaceId,
+        fromSymbolId: classSymbolId,
+        toSymbolId,
+        kind: kind as "implements" | "extends",
+      });
+    }
+  }
+}
+
+function collectCall(
+  node: ts.CallExpression,
+  source: ts.SourceFile,
+  fileIdVal: string,
+  workspaceId: string,
+  root: string,
+  checker: ts.TypeChecker,
+  symbolByStart: Map<number, string>,
+  calls: CallEdgeInput[],
+): void {
+  const callerId = findEnclosingSymbolId(node, symbolByStart);
+  if (!callerId) return;
+
+  const expr = node.expression;
+  let calleeName = "unknown";
+  let calleeSymbolId: string | null = null;
+
+  if (ts.isIdentifier(expr)) {
+    calleeName = expr.text;
+    const sym = checker.getSymbolAtLocation(expr);
+    if (sym?.valueDeclaration) {
+      const d = sym.valueDeclaration;
+      const relPath = relative(root, d.getSourceFile().fileName).split("\\").join("/");
+      calleeSymbolId = symbolId(workspaceId, relPath, "function", checker.symbolToString(sym), d.getStart());
+    }
+  } else if (ts.isPropertyAccessExpression(expr)) {
+    calleeName = expr.name.text;
+    const sym = checker.getSymbolAtLocation(expr.name);
+    if (sym?.valueDeclaration) {
+      const d = sym.valueDeclaration;
+      const relPath = relative(root, d.getSourceFile().fileName).split("\\").join("/");
+      calleeSymbolId = symbolId(workspaceId, relPath, "method", checker.symbolToString(sym), d.getStart());
+    }
+  }
+
+  const pos = source.getLineAndCharacterOfPosition(node.getStart(source));
+  calls.push({
+    id: blake3Hex(`${callerId}:call:${pos.line}:${pos.character}`),
+    workspaceId,
+    callerSymbolId: callerId,
+    calleeSymbolId,
+    calleeName,
+    fileId: fileIdVal,
+    startLine: pos.line + 1,
+    startCol: pos.character,
+  });
+}
+
+function findEnclosingSymbolId(node: ts.Node, symbolByStart: Map<number, string>): string | null {
+  let best: { start: number; id: string } | null = null;
+  let current: ts.Node | undefined = node;
+  while (current) {
+    const start = current.getStart();
+    const id = symbolByStart.get(start);
+    if (id && (!best || start > best.start)) {
+      best = { start, id };
+    }
+    current = current.parent;
+  }
+  if (best) return best.id;
+  let nearest: { start: number; id: string } | null = null;
+  const pos = node.getStart();
+  for (const [start, id] of symbolByStart) {
+    if (start <= pos && (!nearest || start > nearest.start)) {
+      nearest = { start, id };
+    }
+  }
+  return nearest?.id ?? null;
 }
 
 function collectImport(

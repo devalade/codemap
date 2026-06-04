@@ -5,7 +5,7 @@ import type { CodeMapDatabase } from "@codemap/storage";
 import { openDatabase } from "@codemap/storage";
 import { loadIgnoreRules } from "./ignore.js";
 import { walkRepository } from "./walker.js";
-import { runTypeScriptAnalysis } from "./analyze-pipeline.js";
+import { runLanguageAnalysis } from "./analyze-pipeline.js";
 import type { FileRecord } from "@codemap/core";
 
 export interface InitResult {
@@ -27,6 +27,7 @@ export interface ScanResult {
   symbolsWritten: number;
   importsWritten: number;
   analysisErrors: number;
+  callsWritten: number;
 }
 
 export class WorkspaceService {
@@ -141,8 +142,8 @@ export class WorkspaceService {
 
     const filesRemoved = await db.files.deleteNotInPaths(wsId, keepPaths);
 
-    opts.onProgress?.({ done: walked.length, total: walked.length, currentPath: "analyzing TypeScript..." });
-    const analyzeStats = await runTypeScriptAnalysis(
+    opts.onProgress?.({ done: walked.length, total: walked.length, currentPath: "analyzing..." });
+    const analyzeStats = await runLanguageAnalysis(
       db,
       this.rootPath,
       allPaths,
@@ -159,6 +160,7 @@ export class WorkspaceService {
       symbolsWritten: analyzeStats.symbolsWritten,
       importsWritten: analyzeStats.importsWritten,
       analysisErrors: analyzeStats.errors,
+      callsWritten: analyzeStats.callsWritten,
     };
   }
 

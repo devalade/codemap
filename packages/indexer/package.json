@@ -17,6 +17,7 @@
     "lint": "echo ok"
   },
   "dependencies": {
+    "@codemap/adapter-python": "workspace:*",
     "@codemap/adapter-typescript": "workspace:*",
     "@codemap/core": "workspace:*",
     "@codemap/storage": "workspace:*",

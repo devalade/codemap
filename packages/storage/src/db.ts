@@ -4,6 +4,7 @@ import type { Client } from "@libsql/client";
 import { createTursoClient, resolveDbConfig, type TursoDbOptions } from "./client.js";
 import { runMigrations } from "./migrate.js";
 import { FileRepository } from "./repositories/files.js";
+import { GraphRepository } from "./repositories/graph.js";
 import { ImportRepository } from "./repositories/imports.js";
 import { SymbolRepository } from "./repositories/symbols.js";
 import { WorkspaceRepository } from "./repositories/workspace.js";
@@ -14,6 +15,7 @@ export interface CodeMapDatabase {
   files: FileRepository;
   symbols: SymbolRepository;
   imports: ImportRepository;
+  graph: GraphRepository;
   url: string;
   close(): void;
 }
@@ -34,6 +36,7 @@ export async function openDatabase(
     files: new FileRepository(client),
     symbols: new SymbolRepository(client),
     imports: new ImportRepository(client),
+    graph: new GraphRepository(client),
     url: config.url,
     close: () => client.close(),
   };
