@@ -53,7 +53,10 @@ export function applyTokenBudget(
     estimateResponseTokens(out) <= limits.tokenBudget &&
     estimatePayloadBytes(out) <= limits.maxPayloadBytes;
 
-  if (fits()) return out;
+  if (fits()) {
+    out.meta.estimatedTokens = estimateResponseTokens(out);
+    return out;
+  }
 
   // Drop snippets from lowest-ranked files first.
   for (let i = out.files.length - 1; i >= 0 && !fits(); i--) {

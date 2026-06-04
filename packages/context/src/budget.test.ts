@@ -32,6 +32,7 @@ describe("applyTokenBudget", () => {
     const out = applyTokenBudget(input, { tokenBudget: 8000, maxPayloadBytes: 512 * 1024 });
     expect(out.meta.truncated).toBeUndefined();
     expect(out.files).toHaveLength(1);
+    expect(out.meta.estimatedTokens).toBeGreaterThan(0);
   });
 
   it("trims snippets and files when over token budget", () => {

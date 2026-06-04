@@ -1,6 +1,30 @@
 import type { CodeMapDatabase } from "@codemap/storage";
 import { blake3Hex, fileId, workspaceId, symbolId, type SymbolKind } from "@codemap/core";
 
+async function seedCall(
+  db: CodeMapDatabase,
+  wsId: string,
+  callerQname: string,
+  calleeQname: string,
+  callerPath: string,
+  line: number,
+): Promise<void> {
+  const caller = await db.symbols.findByQualifiedName(wsId, callerQname);
+  const callee = await db.symbols.findByQualifiedName(wsId, calleeQname);
+  if (!caller || !callee) return;
+
+  await db.graph.upsertCallEdge({
+    id: blake3Hex(`call:${caller.id}:${callee.id}:${line}`),
+    workspaceId: wsId,
+    callerSymbolId: caller.id,
+    calleeSymbolId: callee.id,
+    calleeName: callee.name,
+    fileId: caller.fileId,
+    startLine: line,
+    startCol: 0,
+  });
+}
+
 type SymbolSeed = {
   file: string;
   kind: string;
@@ -112,6 +136,10 @@ export async function seedContextFixture(db: CodeMapDatabase, rootPath: string):
       kind: "import",
     });
   }
+
+  await seedCall(db, wsId, "routes.registerAuthRoutes", "auth.resetPassword", "src/routes/auth.ts", 5);
+  await seedCall(db, wsId, "email.sendResetEmail", "auth.resetPassword", "src/email/reset.ts", 8);
+  await seedCall(db, wsId, "auth.resetPassword", "auth.hashPassword", "src/auth/password.ts", 12);
 
   return wsId;
 }

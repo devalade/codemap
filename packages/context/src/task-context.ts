@@ -4,6 +4,7 @@ import type { CodeMapDatabase } from "@codemap/storage";
 import { symbolAnchorHash, toAgentSummaryView } from "./agent-summaries.js";
 import { applyTokenBudget } from "./budget.js";
 import { loadContextConfig } from "./config.js";
+import { expandSeedsFromCallGraph } from "./graph-expand.js";
 import { expandTaskTokens, loadKeywordMap } from "./keywords.js";
 
 export interface TaskContextOptions {
@@ -65,14 +66,38 @@ export async function getTaskContext(
   const searchQuery = [...tokens, task].join(" ");
 
   const symbolHits = await db.symbols.ftsSearch(workspaceId, searchQuery, maxSymbols * 2);
+  const graphExpanded = await expandSeedsFromCallGraph(db, symbolHits);
 
   const fileScores = new Map<string, { score: number; reasons: string[] }>();
+  const symbolScores = new Map<
+    string,
+    { hit: (typeof symbolHits)[0] | null; graph: (typeof graphExpanded)[0] | null; score: number; reasons: string[] }
+  >();
 
   for (const hit of symbolHits) {
     const cur = fileScores.get(hit.filePath) ?? { score: 0, reasons: [] };
     cur.score += hit.score + 2;
     cur.reasons.push(`symbol: ${hit.qualifiedName}`);
     fileScores.set(hit.filePath, cur);
+
+    const symCur = symbolScores.get(hit.symbolId) ?? { hit, graph: null, score: 0, reasons: [] };
+    symCur.hit = hit;
+    symCur.score += hit.score + 2;
+    symCur.reasons.push("FTS symbol match");
+    symbolScores.set(hit.symbolId, symCur);
+  }
+
+  for (const g of graphExpanded) {
+    const cur = fileScores.get(g.filePath) ?? { score: 0, reasons: [] };
+    cur.score += g.score;
+    cur.reasons.push(g.reason);
+    fileScores.set(g.filePath, cur);
+
+    const symCur = symbolScores.get(g.symbolId) ?? { hit: null, graph: g, score: 0, reasons: [] };
+    symCur.graph = g;
+    symCur.score += g.score;
+    symCur.reasons.push(g.reason);
+    symbolScores.set(g.symbolId, symCur);
   }
 
   const allPaths = await db.files.listPaths(workspaceId);
@@ -143,27 +168,33 @@ export async function getTaskContext(
     files.push(entry);
   }
 
-  const symbolSlice = symbolHits.slice(0, maxSymbols);
+  const rankedSymbolIds = [...symbolScores.entries()]
+    .sort((a, b) => b[1].score - a[1].score)
+    .slice(0, maxSymbols)
+    .map(([id]) => id);
+
   const summaryBySymbolId = includeSummaries
-    ? await db.summaries.findBySymbolIds(symbolSlice.map((h) => h.symbolId))
+    ? await db.summaries.findBySymbolIds(rankedSymbolIds)
     : new Map();
   const symbolRecords = includeSummaries
-    ? await db.symbols.findByIds(symbolSlice.map((h) => h.symbolId))
+    ? await db.symbols.findByIds(rankedSymbolIds)
     : [];
   const symbolById = new Map(symbolRecords.map((s) => [s.id, s]));
 
   const symbols: TaskContextResult["symbols"] = [];
-  for (const h of symbolSlice) {
+  for (const id of rankedSymbolIds) {
+    const row = symbolScores.get(id)!;
+    const h = row.hit ?? row.graph!;
     const entry: TaskContextResult["symbols"][0] = {
       qualifiedName: h.qualifiedName,
       kind: h.kind,
       file: h.filePath,
-      score: h.score,
-      reason: "FTS symbol match",
+      score: row.score,
+      reason: row.reasons[0] ?? "ranked",
     };
     if (includeSummaries) {
-      const stored = summaryBySymbolId.get(h.symbolId);
-      const sym = symbolById.get(h.symbolId);
+      const stored = summaryBySymbolId.get(id);
+      const sym = symbolById.get(id);
       if (stored && sym) {
         const view = toAgentSummaryView(stored, symbolAnchorHash(rootPath, sym));
         entry.summary = { text: view.text, stale: view.stale, updatedAt: view.updatedAt };

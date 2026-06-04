@@ -10,7 +10,8 @@
     "test": "pnpm -r run test",
     "typecheck": "pnpm -r run typecheck",
     "lint": "pnpm -r run lint",
-    "codemap": "node packages/cli/dist/cli.js"
+    "codemap": "node packages/cli/dist/cli.js",
+    "session:efficiency": "node scripts/session-efficiency.mjs"
   },
   "engines": {
     "node": ">=22"

@@ -93,6 +93,19 @@ const cases: GoldenCase[] = [
     },
   },
   {
+    name: "expands call graph from route seed to password helpers",
+    task: "registerAuthRoutes route wiring",
+    opts: { maxFiles: 8, maxSymbols: 12, includeSnippets: false },
+    assert: (r) => {
+      expect(r.files.some((f) => f.path.includes("auth/password"))).toBe(true);
+      expect(
+        r.symbols.some(
+          (s) => s.qualifiedName === "auth.resetPassword" && s.reason.includes("call graph"),
+        ),
+      ).toBe(true);
+    },
+  },
+  {
     name: "detects route module pattern",
     task: "register auth HTTP routes",
     opts: { maxFiles: 5, includeSnippets: false },

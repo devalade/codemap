@@ -55,10 +55,11 @@ Take top **K_seed = 40** symbols and top **K_file = 20** files.
 
 ## Phase 3: Graph expansion
 
-From seed set `S`:
+From seed set `S` (implemented in `packages/context/src/graph-expand.ts`):
 
-1. Add definition files for all symbols in `S`.
-2. BFS **callers** and **callees** up to `depth=2` (weight decay 0.7 per hop).
+1. Top FTS symbol hits (up to 8) seed the expansion.
+2. BFS **callers** and **callees** via `call_edges` up to `depth=2` (boost scores into file/symbol ranking).
+3. Import-graph neighbors remain in the response `graph` slice (file-level).
 3. BFS **file dependents** (who imports seed files) depth 1—surfaces impact for "change X" tasks.
 4. If task mentions "implement", "add", "new": boost **interfaces** and types with many implementations.
 
