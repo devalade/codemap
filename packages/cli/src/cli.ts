@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { WorkspaceService, watchWorkspace } from "@codemap/indexer";
 import { getTaskContext } from "@codemap/context";
 import { openDatabase, runDoctor } from "@codemap/storage";
+import { daemonStart, daemonStatus, daemonStop } from "./daemon.js";
 
 const program = new Command();
 
@@ -220,6 +221,51 @@ program
       if (!report.ok && !opts.repair) process.exit(1);
     } finally {
       db.close();
+    }
+  });
+
+const daemon = program.command("daemon").description("Background indexer daemon");
+
+daemon
+  .command("start")
+  .description("Start background watch/index daemon")
+  .argument("[path]", "Repository root", ".")
+  .option("--debounce <ms>", "Debounce ms", "150")
+  .option("--json", "JSON output")
+  .action((path: string, opts: { debounce: string; json?: boolean }) => {
+    try {
+      const status = daemonStart(resolve(path), Number(opts.debounce));
+      const out = opts.json ? JSON.stringify(status, null, 2) : `Daemon started (pid ${status.pid})\n  Log: ${status.logFile}`;
+      console.log(out);
+    } catch (e) {
+      console.error(e instanceof Error ? e.message : String(e));
+      process.exit(1);
+    }
+  });
+
+daemon
+  .command("stop")
+  .description("Stop background daemon")
+  .option("--json", "JSON output")
+  .action((opts: { json?: boolean }) => {
+    const status = daemonStop();
+    console.log(opts.json ? JSON.stringify(status, null, 2) : status.running ? "Stopped" : "Daemon was not running");
+  });
+
+daemon
+  .command("status")
+  .description("Daemon status")
+  .option("--json", "JSON output")
+  .action((opts: { json?: boolean }) => {
+    const status = daemonStatus();
+    if (opts.json) {
+      console.log(JSON.stringify(status, null, 2));
+    } else if (status.running) {
+      console.log(`Running (pid ${status.pid})`);
+      console.log(`  Workspace: ${status.workspace}`);
+      console.log(`  Log: ${status.logFile}`);
+    } else {
+      console.log("Daemon not running");
     }
   });
 

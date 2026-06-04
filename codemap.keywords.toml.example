@@ -1,0 +1,7 @@
+# Copy to .codemap/keywords.toml or codemap.keywords.toml
+# Expands task phrases into extra FTS/path search tokens for get_task_context
+
+[keywords]
+password reset = auth, reset, password, forgot, email
+add api = route, handler, controller, endpoint
+database migration = schema, migrate, sql, model

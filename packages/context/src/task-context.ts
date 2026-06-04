@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { resolveWorkspaceFile } from "@codemap/core";
 import type { CodeMapDatabase } from "@codemap/storage";
+import { expandTaskTokens, loadKeywordMap } from "./keywords.js";
 
 export interface TaskContextOptions {
   maxFiles?: number;
@@ -42,12 +42,11 @@ export async function getTaskContext(
   const ws = await db.workspaces.findById(workspaceId);
   const status = ws?.status ?? "idle";
 
-  const tokens = task
-    .toLowerCase()
-    .split(/[^a-z0-9_./-]+/)
-    .filter((t) => t.length > 2);
+  const keywords = loadKeywordMap(rootPath);
+  const tokens = expandTaskTokens(task, keywords);
+  const searchQuery = [...tokens, task].join(" ");
 
-  const symbolHits = await db.symbols.ftsSearch(workspaceId, task, maxSymbols * 2);
+  const symbolHits = await db.symbols.ftsSearch(workspaceId, searchQuery, maxSymbols * 2);
 
   const fileScores = new Map<string, { score: number; reasons: string[] }>();
 

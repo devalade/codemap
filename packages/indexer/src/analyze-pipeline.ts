@@ -1,3 +1,4 @@
+import { analyzeGoFiles } from "@codemap/adapter-go";
 import { analyzeTypeScriptProject } from "@codemap/adapter-typescript";
 import { analyzePythonFiles } from "@codemap/adapter-python";
 import { workspaceId } from "@codemap/core";
@@ -97,6 +98,18 @@ export async function runLanguageAnalysis(
 
   const pyResults = analyzePythonFiles(rootPath, wsId, pathsToAnalyze);
   for (const file of pyResults) {
+    if (!analyzeSet.has(file.filePath)) continue;
+    if (file.error) {
+      errors++;
+      continue;
+    }
+    const stats = await persistFileAnalysis(db, wsId, file.filePath, file);
+    symbolsWritten += stats.symbols;
+    importsWritten += stats.imports;
+  }
+
+  const goResults = analyzeGoFiles(rootPath, wsId, pathsToAnalyze);
+  for (const file of goResults) {
     if (!analyzeSet.has(file.filePath)) continue;
     if (file.error) {
       errors++;

@@ -18,6 +18,12 @@ importers:
         specifier: ^3.0.5
         version: 3.2.6(@types/node@22.19.19)(tsx@4.22.4)
 
+  packages/adapter-go:
+    dependencies:
+      '@codemap/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/adapter-python:
     dependencies:
       '@codemap/core':
@@ -83,6 +89,9 @@ importers:
 
   packages/indexer:
     dependencies:
+      '@codemap/adapter-go':
+        specifier: workspace:*
+        version: link:../adapter-go
       '@codemap/adapter-python':
         specifier: workspace:*
         version: link:../adapter-python

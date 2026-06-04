@@ -1,0 +1,100 @@
+# MCP Setup
+
+Connect CodeMap to AI coding agents via the Model Context Protocol (stdio).
+
+## Build
+
+```bash
+pnpm install && pnpm build
+```
+
+## Cursor
+
+Add to `.cursor/mcp.json` (or Cursor Settings → MCP):
+
+```json
+{
+  "mcpServers": {
+    "codemap": {
+      "command": "node",
+      "args": ["/absolute/path/to/codemaper/packages/cli/dist/cli.js", "mcp"],
+      "env": {
+        "CODEMAP_WORKSPACE": "${workspaceFolder}"
+      }
+    }
+  }
+}
+```
+
+Or after global install:
+
+```json
+{
+  "mcpServers": {
+    "codemap": {
+      "command": "codemap",
+      "args": ["mcp"],
+      "env": { "CODEMAP_WORKSPACE": "${workspaceFolder}" }
+    }
+  }
+}
+```
+
+## Claude Code / Codex CLI
+
+```json
+{
+  "mcpServers": {
+    "codemap": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["/path/to/codemaper/packages/cli/dist/cli.js", "mcp"],
+      "env": { "CODEMAP_WORKSPACE": "/path/to/your/repo" }
+    }
+  }
+}
+```
+
+## First-time workspace setup
+
+In the project root:
+
+```bash
+codemap init .
+codemap index .
+# optional: background indexing
+codemap daemon start .
+```
+
+## Primary tool
+
+Use **`get_task_context`** at the start of each task with a natural-language description:
+
+```
+get_task_context({ "task": "Add password reset flow" })
+```
+
+## Other tools
+
+| Tool | Use |
+|------|-----|
+| `search_code` | Symbol FTS + path search |
+| `get_symbol` | Resolve symbol by name |
+| `get_definition` | Definition location |
+| `get_call_hierarchy` | Callers / callees |
+| `find_implementation` | Classes implementing an interface |
+| `find_dependents` | Symbols that depend on target |
+| `get_related_files` | Import graph neighbors |
+| `codemap_status` | Index health |
+
+## Turso remote (optional)
+
+```bash
+export TURSO_DATABASE_URL="libsql://your-db.turso.io"
+export TURSO_AUTH_TOKEN="..."
+codemap index .
+```
+
+## Task keyword expansion
+
+Copy `codemap.keywords.toml.example` to `.codemap/keywords.toml` to map task phrases to search tokens.

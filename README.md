@@ -4,7 +4,7 @@ Local context engine for AI coding agents. CodeMap indexes repositories into a s
 
 ## Status
 
-Phase 2 (in progress): import-closure incremental indexing, call graph, Python adapter, doctor/repair, expanded MCP tools.
+Go adapter, background daemon, task keyword expansion, and MCP setup docs. TypeScript, Python, and Go are indexed.
 
 ```bash
 pnpm install
@@ -16,9 +16,10 @@ pnpm codemap context "add password reset"
 pnpm codemap search "WorkspaceService"
 pnpm codemap watch   # incremental re-index on save
 pnpm codemap doctor --repair
+codemap daemon start .
 ```
 
-See [`docs/`](docs/) for architecture, schema, MCP tools, and MVP roadmap.
+See [`docs/MCP_SETUP.md`](docs/MCP_SETUP.md) for Cursor/Claude integration. Architecture and roadmap: [`docs/`](docs/).
 
 ## Database (Turso)
 
