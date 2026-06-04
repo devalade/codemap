@@ -28,6 +28,7 @@ Retrieve ranked context for a natural-language task.
     "max_files": { "type": "integer", "default": 12, "maximum": 50 },
     "max_symbols": { "type": "integer", "default": 30, "maximum": 100 },
     "include_snippets": { "type": "boolean", "default": true },
+    "include_summaries": { "type": "boolean", "default": false, "description": "Attach agent-written summaries from set_symbol_summary" },
     "max_snippet_lines": { "type": "integer", "default": 40 },
     "token_budget": { "type": "integer", "description": "Soft limit for estimated response tokens" }
   }
@@ -41,7 +42,7 @@ Retrieve ranked context for a natural-language task.
   "task": "string",
   "workspace": { "root": "string", "status": "idle|indexing|stale|error", "graphVersion": 0 },
   "files": [{ "path": "string", "score": 0.0, "reason": "string", "snippet": "string?" }],
-  "symbols": [{ "qualifiedName": "string", "kind": "string", "file": "string", "score": 0.0, "reason": "string" }],
+  "symbols": [{ "qualifiedName": "string", "kind": "string", "file": "string", "score": 0.0, "reason": "string", "summary": { "text": "string", "stale": false, "updatedAt": "string" } }],
   "patterns": [{ "title": "string", "description": "string", "file": "string" }],
   "graph": { "nodes": [], "edges": [], "truncated": false },
   "warnings": [{ "code": "string", "message": "string", "files": ["string"] }],
@@ -79,12 +80,56 @@ Returns: `{ "hits": [{ "symbolId", "qualifiedName", "file", "score", "match" }] 
   "properties": {
     "name": { "type": "string", "description": "Simple or qualified symbol name" },
     "workspace": { "type": "string" },
-    "file": { "type": "string", "description": "Disambiguate by file path" }
+    "file": { "type": "string", "description": "Disambiguate by file path" },
+    "include_summary": { "type": "boolean", "default": true, "description": "Attach stored agent summary if present" }
   }
 }
 ```
 
-Returns: full symbol record, definition span, optional cached summary.
+Returns: `{ "symbol": { ... }, "summary": { "text", "source", "updatedAt", "contentHash", "stale" } | null }`. CodeMap never generates `summary`; only returns what the agent stored via `set_symbol_summary`.
+
+---
+
+### `set_symbol_summary`
+
+Persist a summary **written by the agent** after reading code. CodeMap stores it; it does not call any LLM.
+
+**Typical flow:** `get_symbol` → read snippet/source → agent summarizes → `set_symbol_summary`.
+
+```json
+{
+  "required": ["name", "summary"],
+  "properties": {
+    "name": { "type": "string", "description": "Symbol name or qualified name" },
+    "summary": { "type": "string", "description": "1–3 sentences: purpose, dependencies, pitfalls" },
+    "workspace": { "type": "string" },
+    "file": { "type": "string", "description": "Disambiguate when name is ambiguous" },
+    "content_hash": { "type": "string", "description": "Optional anchor at write time; defaults to symbol source anchor" },
+    "source": { "type": "string", "default": "agent" }
+  }
+}
+```
+
+Returns: `{ "symbolId": "string", "summary": { "text", "source", "updatedAt", "contentHash", "stale": false } }`.
+
+---
+
+### `delete_symbol_summary`
+
+Remove a stored agent summary.
+
+```json
+{
+  "required": ["name"],
+  "properties": {
+    "name": { "type": "string" },
+    "workspace": { "type": "string" },
+    "file": { "type": "string" }
+  }
+}
+```
+
+Returns: `{ "deleted": true, "symbolId": "string" }`.
 
 ---
 
@@ -233,6 +278,23 @@ Returns indexing progress, queue depth, adapter health—no codebase content.
 | `STALE_INDEX` | Success with warnings |
 | `SYMBOL_NOT_FOUND` | No match |
 | `AMBIGUOUS_SYMBOL` | Multiple matches; list candidates |
+
+## Implemented tools (current)
+
+| Tool | Role |
+|------|------|
+| `get_task_context` | Primary context pack |
+| `search_code` | FTS + path search |
+| `get_symbol` | Resolve symbol + optional stored summary |
+| `set_symbol_summary` | Agent persists summary |
+| `delete_symbol_summary` | Remove stored summary |
+| `get_definition` | Definition location |
+| `get_references` | File-level dependents (MVP) |
+| `get_related_files` | Import graph neighbors |
+| `get_call_hierarchy` | Callers / callees |
+| `find_implementation` | Interface implementors |
+| `find_dependents` | Symbol dependents |
+| `codemap_status` | Index health |
 
 ## MCP server registration (example)
 

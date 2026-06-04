@@ -4,7 +4,7 @@ Local context engine for AI coding agents. CodeMap indexes repositories into a s
 
 ## Status
 
-Go adapter, background daemon, task keyword expansion, and MCP setup docs. TypeScript, Python, and Go are indexed.
+Agent-written symbol summaries (MCP), golden context tests, Go adapter, daemon, and MCP setup docs.
 
 ```bash
 pnpm install
@@ -20,6 +20,18 @@ codemap daemon start .
 ```
 
 See [`docs/MCP_SETUP.md`](docs/MCP_SETUP.md) for Cursor/Claude integration. Architecture and roadmap: [`docs/`](docs/).
+
+## Agent-written summaries
+
+CodeMap does not summarize code. After reading a symbol, the agent can persist notes for later tasks:
+
+```
+set_symbol_summary({ name: "auth.resetPassword", summary: "Validates token, updates hash." })
+get_symbol({ name: "auth.resetPassword" })  // includes summary + stale flag
+get_task_context({ task: "password reset", include_summaries: true })
+```
+
+Details: [MCP tools](docs/03-mcp-tools.md), [task context](docs/07-task-context.md), [schema](docs/02-database-schema.md).
 
 ## Database (Turso)
 

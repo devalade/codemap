@@ -159,10 +159,7 @@ typescript.project = "./tsconfig.json"
 default_max_files = 12
 default_token_budget = 8000
 
-[summaries]
-enabled = false
-# provider = "openai"
-# model = "gpt-4o-mini"
+# Summaries are agent-written via MCP (set_symbol_summary), not CLI-generated.
 ```
 
 ## Global config (`~/.codemap/config.toml`)

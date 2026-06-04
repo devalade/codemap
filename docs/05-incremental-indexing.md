@@ -76,7 +76,7 @@ COMMIT;
 
 - Rebuild `workspace_edges` slice for touched `file_id` nodes only.
 - Invalidate in-memory adjacency cache keys `workspace_id:file_id`.
-- Delete `summaries` where `content_hash` ≠ current symbol hash.
+- Agent summaries remain in `summaries`; reads expose `stale: true` when `content_hash` ≠ current symbol anchor (agent may call `set_symbol_summary` to refresh).
 
 ## Initial index (cold start)
 

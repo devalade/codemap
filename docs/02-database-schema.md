@@ -216,20 +216,29 @@ CREATE INDEX idx_ws_edges_from ON workspace_edges(workspace_id, from_node);
 CREATE INDEX idx_ws_edges_to ON workspace_edges(workspace_id, to_node);
 ```
 
-## AI summaries (lazy)
+## Agent-written summaries
+
+CodeMap **does not** generate summary text. The coding agent writes summaries after reading source; MCP `set_symbol_summary` persists them here for reuse across sessions.
 
 ```sql
 CREATE TABLE summaries (
   symbol_id       TEXT PRIMARY KEY REFERENCES symbols(id) ON DELETE CASCADE,
   summary_text    TEXT NOT NULL,
-  content_hash    TEXT NOT NULL,   -- must match symbol/file hash to be valid
-  model_id        TEXT,
-  generated_at    TEXT NOT NULL,
-  token_count     INTEGER
+  content_hash    TEXT,            -- anchor at write time; used for staleness detection
+  source          TEXT NOT NULL DEFAULT 'agent',
+  updated_at      TEXT NOT NULL
 );
 
 CREATE INDEX idx_summaries_hash ON summaries(content_hash);
 ```
+
+| Column | Purpose |
+|--------|---------|
+| `content_hash` | Hash of symbol `content_hash` or definition source slice when the agent wrote the summary |
+| `source` | Provenance label (default `agent`) |
+| `updated_at` | ISO timestamp of last write |
+
+On read, CodeMap compares `content_hash` to the current anchor and sets `stale: true` when they differ so the agent can refresh.
 
 ## Indexing metadata
 
@@ -282,4 +291,4 @@ Rough guide: **~2–5 KB per symbol** with edges; 100k symbols ≈ 200–500 MB.
 
 ## libSQL / Turso path (future)
 
-Same schema; sync only `summaries` or read replicas—not required for MVP local-only stance.
+Same schema; optional Turso sync includes `summaries` (agent notes) alongside index data—not required for MVP local-only stance.

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolveWorkspaceFile } from "@codemap/core";
 import type { CodeMapDatabase } from "@codemap/storage";
+import { symbolAnchorHash, toAgentSummaryView } from "./agent-summaries.js";
 import { expandTaskTokens, loadKeywordMap } from "./keywords.js";
 
 export interface TaskContextOptions {
@@ -8,6 +9,8 @@ export interface TaskContextOptions {
   maxSymbols?: number;
   includeSnippets?: boolean;
   maxSnippetLines?: number;
+  /** Include agent-written summaries stored via MCP (never auto-generated). */
+  includeSummaries?: boolean;
 }
 
 export interface TaskContextResult {
@@ -20,6 +23,7 @@ export interface TaskContextResult {
     file: string;
     score: number;
     reason: string;
+    summary?: { text: string; stale: boolean; updatedAt: string };
   }[];
   patterns: { title: string; description: string; file: string }[];
   graph: { nodes: string[]; edges: { from: string; to: string }[]; truncated: boolean };
@@ -38,7 +42,7 @@ export async function getTaskContext(
   const maxSymbols = opts.maxSymbols ?? 30;
   const includeSnippets = opts.includeSnippets ?? true;
   const maxSnippetLines = opts.maxSnippetLines ?? 40;
-
+  const includeSummaries = opts.includeSummaries ?? false;
   const ws = await db.workspaces.findById(workspaceId);
   const status = ws?.status ?? "idle";
 
@@ -125,13 +129,34 @@ export async function getTaskContext(
     files.push(entry);
   }
 
-  const symbols = symbolHits.slice(0, maxSymbols).map((h) => ({
-    qualifiedName: h.qualifiedName,
-    kind: h.kind,
-    file: h.filePath,
-    score: h.score,
-    reason: "FTS symbol match",
-  }));
+  const symbolSlice = symbolHits.slice(0, maxSymbols);
+  const summaryBySymbolId = includeSummaries
+    ? await db.summaries.findBySymbolIds(symbolSlice.map((h) => h.symbolId))
+    : new Map();
+  const symbolRecords = includeSummaries
+    ? await db.symbols.findByIds(symbolSlice.map((h) => h.symbolId))
+    : [];
+  const symbolById = new Map(symbolRecords.map((s) => [s.id, s]));
+
+  const symbols: TaskContextResult["symbols"] = [];
+  for (const h of symbolSlice) {
+    const entry: TaskContextResult["symbols"][0] = {
+      qualifiedName: h.qualifiedName,
+      kind: h.kind,
+      file: h.filePath,
+      score: h.score,
+      reason: "FTS symbol match",
+    };
+    if (includeSummaries) {
+      const stored = summaryBySymbolId.get(h.symbolId);
+      const sym = symbolById.get(h.symbolId);
+      if (stored && sym) {
+        const view = toAgentSummaryView(stored, symbolAnchorHash(rootPath, sym));
+        entry.summary = { text: view.text, stale: view.stale, updatedAt: view.updatedAt };
+      }
+    }
+    symbols.push(entry);
+  }
 
   const patterns: TaskContextResult["patterns"] = [];
   for (const [path] of rankedFiles) {

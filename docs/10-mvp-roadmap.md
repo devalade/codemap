@@ -55,7 +55,7 @@ Production-grade foundation in phases. Each phase ships usable software; later p
 | Deliverable | Details |
 |-------------|---------|
 | Rust adapter | rust-analyzer LSP pool |
-| Lazy summaries | SummaryService + cache invalidation |
+| Agent-written summaries | MCP `set_symbol_summary` + staleness anchors (done) |
 | Keyword config | `codemap.keywords.toml` for task expansion |
 | Context tuning | Golden tests for 20 task fixtures |
 | Docs site | MCP setup for Cursor, Claude Code, Codex |
@@ -141,6 +141,6 @@ codemapper/
 | ADR-002 | TypeScript runtime for server + first adapter |
 | ADR-003 | Normalized event stream from adapters |
 | ADR-004 | `get_task_context` as primary MCP surface |
-| ADR-005 | No upfront AI summaries; lazy only |
+| ADR-005 | Summaries are agent-written via MCP; CodeMap never generates text |
 
-(Full ADRs to be added under `docs/adr/` during implementation.)
+| ADR-005 detail | [docs/adr/005-agent-summaries.md](adr/005-agent-summaries.md) |

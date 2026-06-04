@@ -47,7 +47,7 @@ flowchart TB
 |-----------|----------------|
 | **Workspace registry** | Maps repo roots → index DB paths, config, adapter set |
 | **File watcher** | Debounced FS events; respects `.gitignore` / `.codemapignore` |
-| **Work queue** | Prioritized jobs: full scan, file patch, symbol repair, summary lazy-gen |
+| **Work queue** | Prioritized jobs: full scan, file patch, symbol repair |
 | **Indexer orchestrator** | Schedules adapter runs, merges normalized facts, transactional writes |
 | **Language adapters** | Pluggable analyzers (TS API, Pyright, gopls, etc.) → normalized schema |
 | **Storage layer** | SQLite with WAL; migrations; content-addressed blobs for hashes |
@@ -72,7 +72,7 @@ flowchart TB
 2. **Classify** by language / adapter affinity (extension, shebang, `package.json`, `go.mod`).
 3. **Analyze** via adapter → stream of `NormalizedEvent` records.
 4. **Upsert** files, symbols, edges in one transaction per file batch.
-5. **Invalidate** downstream graph caches and summary rows when content hash changes.
+5. **Mark stale** agent-written summaries when symbol source anchor changes (read-time `stale` flag).
 
 ## Data flow: agent query
 
@@ -109,7 +109,7 @@ flowchart TB
 
 - CodeMap runs with user permissions; reads repo only.
 - No network egress required for core indexing.
-- Optional AI summary generation calls user-configured API (explicit opt-in).
+- Agent-written summaries are stored locally; no LLM calls from CodeMap.
 - MCP binds localhost only if HTTP transport is enabled.
 
 ## Failure modes
@@ -125,7 +125,7 @@ flowchart TB
 
 - **Adapter plugin manifest** — versioned capability flags
 - **Embedding provider** — Phase 3 semantic search
-- **Summary provider** — lazy LLM summaries behind interface
+- **Summary store** — MCP write/read for agent-persisted symbol notes (implemented)
 - **VCS hook** — optional post-commit incremental hint
 
 ## Non-goals (MVP)

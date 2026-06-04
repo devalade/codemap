@@ -22,7 +22,7 @@ flowchart TB
   API --> GR[GraphService]
   API --> SR[SearchService]
   API --> CTX[ContextService]
-  API --> SUM[SummaryService]
+  API --> SUM[AgentSummaryStore]
   WS --> ST[(Storage)]
   IX --> ST
   GR --> ST
@@ -41,7 +41,7 @@ interface CodeMapClient {
   graph: GraphService;
   search: SearchService;
   context: ContextService;
-  summaries: SummaryService;
+  summaries: AgentSummaryStore;
 }
 
 interface CodeMapClientOptions {
@@ -135,18 +135,27 @@ interface ContextService {
 }
 ```
 
-## SummaryService (lazy AI)
+## AgentSummaryStore (agent-written only)
+
+CodeMap never calls an LLM. The agent writes summaries; this store persists and serves them.
 
 ```typescript
-interface SummaryService {
-  get(symbolId: string, opts?: { refresh?: boolean }): Promise<Summary | null>;
-  configure(provider: SummaryProvider): void;
+interface AgentSummaryStore {
+  get(symbolId: string): Promise<AgentSummary | null>;
+  set(symbolId: string, text: string, anchor: { contentHash: string; source?: string }): Promise<AgentSummary>;
+  delete(symbolId: string): Promise<boolean>;
 }
 
-interface SummaryProvider {
-  generate(input: { symbol: SymbolRecord; source: string }): Promise<string>;
+interface AgentSummary {
+  text: string;
+  source: string;
+  updatedAt: string;
+  contentHash: string | null;
+  stale: boolean;  // true when anchor !== current symbol source hash
 }
 ```
+
+Implemented in `packages/context/src/agent-summaries.ts` and `SummaryRepository` in storage. MCP: `set_symbol_summary`, `delete_symbol_summary`; reads via `get_symbol` and `get_task_context({ includeSummaries: true })`.
 
 ## Storage repository pattern
 

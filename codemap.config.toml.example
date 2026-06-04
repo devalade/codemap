@@ -33,7 +33,3 @@ enabled = ["typescript"]
 default_max_files = 12
 default_max_symbols = 30
 default_token_budget = 8000
-
-[summaries]
-enabled = false
-# Requires explicit provider configuration — no network by default

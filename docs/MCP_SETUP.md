@@ -79,13 +79,41 @@ get_task_context({ "task": "Add password reset flow" })
 | Tool | Use |
 |------|-----|
 | `search_code` | Symbol FTS + path search |
-| `get_symbol` | Resolve symbol by name |
+| `get_symbol` | Resolve symbol by name (optional stored summary) |
+| `set_symbol_summary` | Agent writes a summary after reading code |
+| `delete_symbol_summary` | Clear a stored summary |
 | `get_definition` | Definition location |
 | `get_call_hierarchy` | Callers / callees |
 | `find_implementation` | Classes implementing an interface |
 | `find_dependents` | Symbols that depend on target |
 | `get_related_files` | Import graph neighbors |
 | `codemap_status` | Index health |
+
+## Agent-written summaries
+
+CodeMap is a **store**, not a summarizer. The agent reads code (via `get_symbol`, snippets in `get_task_context`, or the repo), writes a short note, and persists it:
+
+```
+# 1. Read
+get_symbol({ "name": "auth.resetPassword" })
+
+# 2. Write (agent-authored text only)
+set_symbol_summary({
+  "name": "auth.resetPassword",
+  "summary": "Validates token, updates hash, clears session."
+})
+
+# 3. Reuse in later tasks
+get_task_context({ "task": "password reset", "include_summaries": true })
+```
+
+| Field | Meaning |
+|-------|---------|
+| `summary.text` | What the agent stored |
+| `summary.stale` | `true` if symbol source changed since write — refresh with another `set_symbol_summary` |
+| `content_hash` (write opt.) | Anchor for staleness; defaults to symbol source hash |
+
+Clear with `delete_symbol_summary`. See [docs/03-mcp-tools.md](03-mcp-tools.md) for full contracts.
 
 ## Turso remote (optional)
 

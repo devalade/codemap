@@ -6,6 +6,7 @@ import { runMigrations } from "./migrate.js";
 import { FileRepository } from "./repositories/files.js";
 import { GraphRepository } from "./repositories/graph.js";
 import { ImportRepository } from "./repositories/imports.js";
+import { SummaryRepository } from "./repositories/summaries.js";
 import { SymbolRepository } from "./repositories/symbols.js";
 import { WorkspaceRepository } from "./repositories/workspace.js";
 
@@ -16,6 +17,7 @@ export interface CodeMapDatabase {
   symbols: SymbolRepository;
   imports: ImportRepository;
   graph: GraphRepository;
+  summaries: SummaryRepository;
   url: string;
   close(): void;
 }
@@ -37,6 +39,7 @@ export async function openDatabase(
     symbols: new SymbolRepository(client),
     imports: new ImportRepository(client),
     graph: new GraphRepository(client),
+    summaries: new SummaryRepository(client),
     url: config.url,
     close: () => client.close(),
   };

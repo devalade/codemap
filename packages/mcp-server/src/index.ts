@@ -2,7 +2,12 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { resolve } from "node:path";
-import { getTaskContext } from "@codemap/context";
+import {
+  deleteAgentSymbolSummary,
+  getAgentSymbolSummary,
+  getTaskContext,
+  setAgentSymbolSummary,
+} from "@codemap/context";
 import { openDatabase } from "@codemap/storage";
 
 function resolveWorkspace(wsArg?: string): string {
@@ -35,7 +40,7 @@ async function resolveSymbol(
 export async function startMcpServer(): Promise<void> {
   const server = new McpServer({
     name: "codemap",
-    version: "0.3.0",
+    version: "0.4.0",
   });
 
   server.registerTool(
@@ -77,9 +82,14 @@ export async function startMcpServer(): Promise<void> {
         max_files: z.number().optional().default(12),
         max_symbols: z.number().optional().default(30),
         include_snippets: z.boolean().optional().default(true),
+        include_summaries: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("Include agent-written summaries stored via set_symbol_summary"),
       },
     },
-    async ({ task, workspace: wsArg, max_files, max_symbols, include_snippets }) => {
+    async ({ task, workspace: wsArg, max_files, max_symbols, include_snippets, include_summaries }) => {
       const root = resolveWorkspace(wsArg);
       const db = await openDatabase(root);
       try {
@@ -89,6 +99,7 @@ export async function startMcpServer(): Promise<void> {
           maxFiles: max_files,
           maxSymbols: max_symbols,
           includeSnippets: include_snippets,
+          includeSummaries: include_summaries,
         });
         return textResult(result);
       } finally {
@@ -133,6 +144,88 @@ export async function startMcpServer(): Promise<void> {
         name: z.string(),
         workspace: z.string().optional(),
         file: z.string().optional(),
+        include_summary: z
+          .boolean()
+          .optional()
+          .default(true)
+          .describe("Attach agent-written summary if present"),
+      },
+    },
+    async ({ name, workspace: wsArg, file, include_summary }) => {
+      const root = resolveWorkspace(wsArg);
+      const db = await openDatabase(root);
+      try {
+        const ws = await db.workspaces.findByRoot(root);
+        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        let symbol = await resolveSymbol(db, ws.id, name, file);
+        if (!symbol) {
+          const matches = await db.symbols.findByName(ws.id, name, file);
+          if (matches.length === 0) return textResult({ error: "SYMBOL_NOT_FOUND", name }, true);
+          if (matches.length > 1 && !file) {
+            return textResult({ error: "AMBIGUOUS_SYMBOL", candidates: matches }, true);
+          }
+          symbol = matches[0]!;
+        }
+        const summary =
+          include_summary ? await getAgentSymbolSummary(db, root, symbol) : undefined;
+        return textResult({ symbol, summary: summary ?? null });
+      } finally {
+        db.close();
+      }
+    },
+  );
+
+  server.registerTool(
+    "set_symbol_summary",
+    {
+      description:
+        "Store an agent-written summary for a symbol. CodeMap never generates summaries; the agent writes them after reading code.",
+      inputSchema: {
+        name: z.string().describe("Symbol name or qualified name"),
+        summary: z.string().describe("Summary text written by the agent"),
+        workspace: z.string().optional(),
+        file: z.string().optional().describe("Disambiguate when multiple symbols share a name"),
+        content_hash: z
+          .string()
+          .optional()
+          .describe("Anchor hash at write time; defaults to symbol source anchor"),
+        source: z.string().optional().default("agent"),
+      },
+    },
+    async ({ name, summary, workspace: wsArg, file, content_hash, source }) => {
+      const root = resolveWorkspace(wsArg);
+      const db = await openDatabase(root);
+      try {
+        const ws = await db.workspaces.findByRoot(root);
+        if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
+        let symbol = await resolveSymbol(db, ws.id, name, file);
+        if (!symbol) {
+          const matches = await db.symbols.findByName(ws.id, name, file);
+          if (matches.length === 0) return textResult({ error: "SYMBOL_NOT_FOUND", name }, true);
+          if (matches.length > 1 && !file) {
+            return textResult({ error: "AMBIGUOUS_SYMBOL", candidates: matches }, true);
+          }
+          symbol = matches[0]!;
+        }
+        const stored = await setAgentSymbolSummary(db, root, symbol, summary, {
+          contentHash: content_hash,
+          source,
+        });
+        return textResult({ symbolId: symbol.id, summary: stored });
+      } finally {
+        db.close();
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete_symbol_summary",
+    {
+      description: "Remove an agent-written summary for a symbol.",
+      inputSchema: {
+        name: z.string(),
+        workspace: z.string().optional(),
+        file: z.string().optional(),
       },
     },
     async ({ name, workspace: wsArg, file }) => {
@@ -141,14 +234,10 @@ export async function startMcpServer(): Promise<void> {
       try {
         const ws = await db.workspaces.findByRoot(root);
         if (!ws) return textResult({ error: "NOT_INDEXED" }, true);
-        const byQname = await db.symbols.findByQualifiedName(ws.id, name);
-        if (byQname) return textResult({ symbol: byQname });
-        const matches = await db.symbols.findByName(ws.id, name, file);
-        if (matches.length === 0) return textResult({ error: "SYMBOL_NOT_FOUND", name }, true);
-        if (matches.length > 1 && !file) {
-          return textResult({ error: "AMBIGUOUS_SYMBOL", candidates: matches }, true);
-        }
-        return textResult({ symbol: matches[0] });
+        const symbol = await resolveSymbol(db, ws.id, name, file);
+        if (!symbol) return textResult({ error: "SYMBOL_NOT_FOUND", name }, true);
+        const deleted = await deleteAgentSymbolSummary(db, symbol.id);
+        return textResult({ deleted, symbolId: symbol.id });
       } finally {
         db.close();
       }

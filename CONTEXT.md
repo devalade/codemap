@@ -28,6 +28,7 @@ Filesystem → debounced watcher → indexer orchestrator → **language adapter
 | Internal API | [docs/08-api-design.md](docs/08-api-design.md) |
 | CLI | [docs/09-cli-design.md](docs/09-cli-design.md) |
 | MVP roadmap | [docs/10-mvp-roadmap.md](docs/10-mvp-roadmap.md) |
+| Agent summaries ADR | [docs/adr/005-agent-summaries.md](docs/adr/005-agent-summaries.md) |
 
 ## Normalized facts (adapter contract)
 
@@ -39,9 +40,12 @@ All languages emit: **Symbol**, **Definition**, **Reference**, **Import**, **Exp
 - DB: Turso / libSQL via `@libsql/client` (local `file:` or remote `libsql://`)
 - First adapter: TypeScript (Compiler API)
 - MCP: `get_task_context` + core navigation tools
-- Phases 2+: Python, Go, daemon, lazy AI summaries
+- Phases 2+: Python, Go, daemon
+- **Agent-written summaries** — agents persist notes via `set_symbol_summary`; CodeMap stores and returns them (never auto-generates text)
 
 ## Non-goals (MVP)
+
+- CodeMap generating or calling LLMs for symbol summaries
 
 Cloud index, editing source, replacing IDE LSP, semantic embeddings.
 
