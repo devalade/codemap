@@ -1,6 +1,16 @@
 import type { CodeMapDatabase } from "@codemap/storage";
 import { blake3Hex, fileId, workspaceId, symbolId, type SymbolKind } from "@codemap/core";
 
+type SymbolSeed = {
+  file: string;
+  kind: string;
+  name: string;
+  qname: string;
+  signature?: string;
+};
+
+type DepSeed = { from: string; to: string; module: string };
+
 export async function seedContextFixture(db: CodeMapDatabase, rootPath: string): Promise<string> {
   const wsId = workspaceId(rootPath);
   const now = new Date().toISOString();
@@ -20,12 +30,17 @@ export async function seedContextFixture(db: CodeMapDatabase, rootPath: string):
     { path: "src/routes/auth.ts", lang: "typescript" },
     { path: "src/email/reset.ts", lang: "typescript" },
     { path: "src/utils/string.ts", lang: "typescript" },
+    { path: "src/billing/stripe.ts", lang: "typescript" },
+    { path: "src/billing/invoice.ts", lang: "typescript" },
+    { path: "src/users/profile.ts", lang: "typescript" },
+    { path: "src/middleware/rateLimit.ts", lang: "typescript" },
+    { path: "src/db/migrations/users.ts", lang: "typescript" },
+    { path: "src/api/webhook.ts", lang: "typescript" },
   ];
 
   for (const f of files) {
-    const fid = fileId(wsId, f.path);
     await db.files.upsert({
-      id: fid,
+      id: fileId(wsId, f.path),
       workspaceId: wsId,
       path: f.path,
       language: f.lang,
@@ -38,13 +53,21 @@ export async function seedContextFixture(db: CodeMapDatabase, rootPath: string):
     });
   }
 
-  const symbols = [
+  const symbols: SymbolSeed[] = [
     { file: "src/auth/password.ts", kind: "function", name: "resetPassword", qname: "auth.resetPassword" },
     { file: "src/auth/password.ts", kind: "function", name: "hashPassword", qname: "auth.hashPassword" },
     { file: "src/auth/session.ts", kind: "class", name: "SessionService", qname: "auth.SessionService" },
     { file: "src/routes/auth.ts", kind: "function", name: "registerAuthRoutes", qname: "routes.registerAuthRoutes" },
     { file: "src/email/reset.ts", kind: "function", name: "sendResetEmail", qname: "email.sendResetEmail" },
     { file: "src/utils/string.ts", kind: "function", name: "trim", qname: "utils.trim" },
+    { file: "src/billing/stripe.ts", kind: "function", name: "chargeCustomer", qname: "billing.chargeCustomer" },
+    { file: "src/billing/stripe.ts", kind: "function", name: "refundPayment", qname: "billing.refundPayment" },
+    { file: "src/billing/invoice.ts", kind: "function", name: "generateInvoice", qname: "billing.generateInvoice" },
+    { file: "src/users/profile.ts", kind: "function", name: "updateProfile", qname: "users.updateProfile" },
+    { file: "src/users/profile.ts", kind: "function", name: "getUser", qname: "users.getUser" },
+    { file: "src/middleware/rateLimit.ts", kind: "function", name: "rateLimitMiddleware", qname: "middleware.rateLimitMiddleware" },
+    { file: "src/db/migrations/users.ts", kind: "function", name: "migrateUsersTable", qname: "db.migrateUsersTable" },
+    { file: "src/api/webhook.ts", kind: "function", name: "handleStripeWebhook", qname: "api.handleStripeWebhook" },
   ];
 
   for (const s of symbols) {
@@ -59,28 +82,36 @@ export async function seedContextFixture(db: CodeMapDatabase, rootPath: string):
         name: s.name,
         qualifiedName: s.qname,
         span: { startLine: 1, startCol: 0, endLine: 10, endCol: 0 },
-        signature: null,
+        signature: s.signature ?? null,
         visibility: null,
         contentHash: null,
       },
       s.file,
     );
     await db.client.execute({
-      sql: `INSERT INTO symbol_fts (symbol_id, qualified_name, name, signature) VALUES (?, ?, ?, '')`,
-      args: [sid, s.qname, s.name],
+      sql: `INSERT INTO symbol_fts (symbol_id, qualified_name, name, signature) VALUES (?, ?, ?, ?)`,
+      args: [sid, s.qname, s.name, s.signature ?? ""],
     });
   }
 
-  const authFile = fileId(wsId, "src/routes/auth.ts");
-  const passwordFile = fileId(wsId, "src/auth/password.ts");
-  await db.imports.upsertDependency({
-    id: blake3Hex(`dep:${authFile}:password`),
-    workspaceId: wsId,
-    fromFileId: authFile,
-    toFileId: passwordFile,
-    toModule: "../auth/password",
-    kind: "import",
-  });
+  const deps: DepSeed[] = [
+    { from: "src/routes/auth.ts", to: "src/auth/password.ts", module: "../auth/password" },
+    { from: "src/email/reset.ts", to: "src/auth/password.ts", module: "../auth/password" },
+    { from: "src/billing/stripe.ts", to: "src/billing/invoice.ts", module: "./invoice" },
+    { from: "src/api/webhook.ts", to: "src/billing/stripe.ts", module: "../billing/stripe" },
+    { from: "src/routes/auth.ts", to: "src/middleware/rateLimit.ts", module: "../middleware/rateLimit" },
+  ];
+
+  for (const d of deps) {
+    await db.imports.upsertDependency({
+      id: blake3Hex(`dep:${fileId(wsId, d.from)}:${d.to}`),
+      workspaceId: wsId,
+      fromFileId: fileId(wsId, d.from),
+      toFileId: fileId(wsId, d.to),
+      toModule: d.module,
+      kind: "import",
+    });
+  }
 
   return wsId;
 }

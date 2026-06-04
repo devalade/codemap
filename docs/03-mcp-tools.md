@@ -46,7 +46,7 @@ Retrieve ranked context for a natural-language task.
   "patterns": [{ "title": "string", "description": "string", "file": "string" }],
   "graph": { "nodes": [], "edges": [], "truncated": false },
   "warnings": [{ "code": "string", "message": "string", "files": ["string"] }],
-  "meta": { "indexAgeMs": 0, "estimatedTokens": 0 }
+  "meta": { "symbolCount": 0, "estimatedTokens": 0, "truncated": false, "truncationReason": "string?" }
 }
 ```
 

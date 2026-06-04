@@ -36,7 +36,7 @@ async function resolveSymbol(
 export async function startMcpServer(): Promise<void> {
   const server = new McpServer({
     name: "codemap",
-    version: "0.7.0",
+    version: "0.8.0",
   });
 
   server.registerTool(
@@ -91,9 +91,23 @@ export async function startMcpServer(): Promise<void> {
           .optional()
           .default(false)
           .describe("Include agent-written summaries stored via set_symbol_summary"),
+        token_budget: z
+          .number()
+          .optional()
+          .describe("Soft limit for estimated response tokens (default from config)"),
+        max_snippet_lines: z.number().optional().default(40),
       },
     },
-    async ({ task, workspace: wsArg, max_files, max_symbols, include_snippets, include_summaries }) => {
+    async ({
+      task,
+      workspace: wsArg,
+      max_files,
+      max_symbols,
+      include_snippets,
+      include_summaries,
+      token_budget,
+      max_snippet_lines,
+    }) => {
       return runWithWorkspace(wsArg, async ({ root, db, session }) => {
         const ws = await db.workspaces.findByRoot(root);
         if (!ws) return textResult({ error: "NOT_INDEXED", daemon: session.daemon }, true);
@@ -102,6 +116,8 @@ export async function startMcpServer(): Promise<void> {
           maxSymbols: max_symbols,
           includeSnippets: include_snippets,
           includeSummaries: include_summaries,
+          tokenBudget: token_budget,
+          maxSnippetLines: max_snippet_lines,
         });
         return textResult({ daemon: session.daemon, ...result });
       });

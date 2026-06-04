@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolveWorkspaceFile } from "@codemap/core";
 import type { CodeMapDatabase } from "@codemap/storage";
 import { symbolAnchorHash, toAgentSummaryView } from "./agent-summaries.js";
+import { applyTokenBudget } from "./budget.js";
+import { loadContextConfig } from "./config.js";
 import { expandTaskTokens, loadKeywordMap } from "./keywords.js";
 
 export interface TaskContextOptions {
@@ -11,6 +13,10 @@ export interface TaskContextOptions {
   maxSnippetLines?: number;
   /** Include agent-written summaries stored via MCP (never auto-generated). */
   includeSummaries?: boolean;
+  /** Soft cap on estimated response tokens (defaults from config). */
+  tokenBudget?: number;
+  /** Max JSON payload bytes (defaults from config, 512 KB). */
+  maxPayloadBytes?: number;
 }
 
 export interface TaskContextResult {
@@ -28,7 +34,12 @@ export interface TaskContextResult {
   patterns: { title: string; description: string; file: string }[];
   graph: { nodes: string[]; edges: { from: string; to: string }[]; truncated: boolean };
   warnings: { code: string; message: string; files?: string[] }[];
-  meta: { symbolCount: number; estimatedTokens: number };
+  meta: {
+    symbolCount: number;
+    estimatedTokens: number;
+    truncated?: boolean;
+    truncationReason?: string;
+  };
 }
 
 export async function getTaskContext(
@@ -38,8 +49,11 @@ export async function getTaskContext(
   task: string,
   opts: TaskContextOptions = {},
 ): Promise<TaskContextResult> {
-  const maxFiles = opts.maxFiles ?? 12;
-  const maxSymbols = opts.maxSymbols ?? 30;
+  const ctxConfig = loadContextConfig(rootPath);
+  const maxFiles = opts.maxFiles ?? ctxConfig.defaultMaxFiles;
+  const maxSymbols = opts.maxSymbols ?? ctxConfig.defaultMaxSymbols;
+  const tokenBudget = opts.tokenBudget ?? ctxConfig.defaultTokenBudget;
+  const maxPayloadBytes = opts.maxPayloadBytes ?? ctxConfig.maxPayloadBytes;
   const includeSnippets = opts.includeSnippets ?? true;
   const maxSnippetLines = opts.maxSnippetLines ?? 40;
   const includeSummaries = opts.includeSummaries ?? false;
@@ -169,11 +183,7 @@ export async function getTaskContext(
     }
   }
 
-  let estimatedTokens = Math.ceil(
-    files.reduce((n, f) => n + (f.snippet?.length ?? 0), 0) / 4 + symbols.length * 30,
-  );
-
-  return {
+  const draft: TaskContextResult = {
     task,
     workspace: { root: rootPath, status, graphVersion: 1 },
     files,
@@ -187,7 +197,9 @@ export async function getTaskContext(
     warnings,
     meta: {
       symbolCount: await db.symbols.count(workspaceId),
-      estimatedTokens,
+      estimatedTokens: 0,
     },
   };
+
+  return applyTokenBudget(draft, { tokenBudget, maxPayloadBytes });
 }

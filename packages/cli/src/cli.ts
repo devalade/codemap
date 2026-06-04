@@ -114,7 +114,8 @@ program
   .argument("[path]", "Repository root", ".")
   .option("--json", "JSON output")
   .option("--max-files <n>", "Max files", "12")
-  .action(async (task: string, path: string, opts: { json?: boolean; maxFiles: string }) => {
+  .option("--token-budget <n>", "Estimated token budget")
+  .action(async (task: string, path: string, opts: { json?: boolean; maxFiles: string; tokenBudget?: string }) => {
     const root = resolve(path);
     const db = await openDatabase(root);
     try {
@@ -125,6 +126,7 @@ program
       }
       const result = await getTaskContext(db, root, ws.id, task, {
         maxFiles: Number(opts.maxFiles),
+        ...(opts.tokenBudget ? { tokenBudget: Number(opts.tokenBudget) } : {}),
       });
       console.log(opts.json ? JSON.stringify(result, null, 2) : JSON.stringify(result, null, 2));
     } finally {

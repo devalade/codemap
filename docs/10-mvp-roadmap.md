@@ -57,7 +57,7 @@ Production-grade foundation in phases. Each phase ships usable software; later p
 | Rust adapter | rust-analyzer LSP + regex fallback (done) |
 | Agent-written summaries | MCP `set_symbol_summary` + staleness anchors (done) |
 | Keyword config | `codemap.keywords.toml` for task expansion |
-| Context tuning | Golden tests for 20 task fixtures |
+| Context tuning | Token budget packer + golden tests (14+ fixtures) |
 | Docs site | MCP setup for Cursor, Claude Code, Codex |
 
 **Exit criteria:** Measured token reduction vs baseline agent (target 40%+ on benchmark tasks).
