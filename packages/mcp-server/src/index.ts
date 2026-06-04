@@ -8,6 +8,7 @@ import {
   setAgentSymbolSummary,
 } from "@codemap/context";
 import { fetchDaemonWorkspaceStatus } from "@codemap/daemon";
+import { refreshWorkspaceIndex } from "./refresh-index.js";
 import type { CodeMapDatabase } from "@codemap/storage";
 import { runWithWorkspace } from "./workspace-session.js";
 
@@ -34,7 +35,7 @@ async function resolveSymbol(
 export async function startMcpServer(): Promise<void> {
   const server = new McpServer({
     name: "codemap",
-    version: "0.5.0",
+    version: "0.6.0",
   });
 
   server.registerTool(
@@ -365,6 +366,45 @@ export async function startMcpServer(): Promise<void> {
           interface: found,
           implementations: impls,
           count: implIds.length,
+        });
+      });
+    },
+  );
+
+  server.registerTool(
+    "refresh_index",
+    {
+      description:
+        "Trigger a full or partial re-index. Uses the CodeMap daemon when running; otherwise indexes in-process. Set wait=false to return immediately while indexing continues.",
+      inputSchema: {
+        workspace: z.string().optional(),
+        paths: z
+          .array(z.string())
+          .optional()
+          .describe("Repository-relative paths to re-index; omit for full workspace scan"),
+        force: z.boolean().optional().default(false),
+        wait: z.boolean().optional().default(false),
+      },
+    },
+    async ({ workspace: wsArg, paths, force, wait }) => {
+      return runWithWorkspace(wsArg, async ({ root, db, session }) => {
+        const ws = await db.workspaces.findByRoot(root);
+        if (!ws) {
+          return textResult(
+            {
+              error: "NOT_INDEXED",
+              message: "Run: codemap init && codemap index (or: codemap daemon start .)",
+              daemon: session.daemon,
+            },
+            true,
+          );
+        }
+
+        const outcome = await refreshWorkspaceIndex(root, { paths, force, wait });
+        return textResult({
+          workspace: root,
+          daemon: session.daemon,
+          ...outcome,
         });
       });
     },

@@ -4,7 +4,7 @@ Local context engine for AI coding agents. CodeMap indexes repositories into a s
 
 ## Status
 
-Agent-written summaries (MCP), Pyright/Python, go/packages, rust-analyzer Rust indexing, golden context tests, and multi-workspace daemon.
+Agent-written summaries (MCP), Pyright/Python, go/packages, rust-analyzer Rust indexing, golden context tests, multi-workspace daemon, and `refresh_index` MCP tool.
 
 ```bash
 pnpm install

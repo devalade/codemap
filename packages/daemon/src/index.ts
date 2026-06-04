@@ -19,3 +19,8 @@ export {
   type DaemonWorkspaceStatus,
   type EnsureDaemonResult,
 } from "./workspace.js";
+export {
+  triggerWorkspaceIndex,
+  type RefreshIndexOptions,
+  type RefreshIndexResult,
+} from "./refresh.js";

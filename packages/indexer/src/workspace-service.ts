@@ -4,7 +4,7 @@ import { codemapDir, workspaceId, fileId, type Workspace, type ScanProgress } fr
 import type { CodeMapDatabase } from "@codemap/storage";
 import { openDatabase } from "@codemap/storage";
 import { loadIgnoreRules } from "./ignore.js";
-import { walkRepository } from "./walker.js";
+import { walkRepository, walkPaths } from "./walker.js";
 import { runLanguageAnalysis } from "./analyze-pipeline.js";
 import type { FileRecord } from "@codemap/core";
 
@@ -69,6 +69,96 @@ export class WorkspaceService {
       this.db = await openDatabase(this.rootPath);
     }
     return this.db;
+  }
+
+  /** Re-index specific repository-relative paths without pruning the file table. */
+  async scanPaths(paths: string[], opts: ScanOptions = {}): Promise<ScanResult> {
+    if (paths.length === 0) return this.fullScan(opts);
+
+    const db = await this.getDatabase();
+    const wsId = workspaceId(this.rootPath);
+
+    let workspace = await db.workspaces.findByRoot(this.rootPath);
+    if (!workspace) {
+      const init = await this.init();
+      workspace = init.workspace;
+    }
+
+    await db.workspaces.setStatus(wsId, "indexing");
+
+    const ig = loadIgnoreRules(this.rootPath);
+    const walked = walkPaths(this.rootPath, ig, paths);
+    const changedPaths = new Set<string>();
+    let filesUpserted = 0;
+    let skippedUnchanged = 0;
+    const now = new Date().toISOString();
+    const batch: FileRecord[] = [];
+    const BATCH = 32;
+    const relPaths = walked.map((w) => w.path);
+
+    for (let i = 0; i < walked.length; i++) {
+      const w = walked[i]!;
+      opts.onProgress?.({ done: i, total: walked.length, currentPath: w.path });
+
+      const id = fileId(wsId, w.path);
+      if (!opts.force) {
+        const existing = await db.files.findByPath(wsId, w.path);
+        if (
+          existing &&
+          existing.contentHash === w.contentHash &&
+          existing.analysisStatus === "ok"
+        ) {
+          skippedUnchanged++;
+          continue;
+        }
+      }
+
+      changedPaths.add(w.path);
+      batch.push({
+        id,
+        workspaceId: wsId,
+        path: w.path,
+        language: w.language,
+        contentHash: w.contentHash,
+        sizeBytes: w.sizeBytes,
+        mtimeNs: w.mtimeNs,
+        indexedAt: now,
+        analysisStatus: "ok",
+        analysisError: null,
+      });
+
+      if (batch.length >= BATCH) {
+        await db.files.upsertBatch(batch);
+        filesUpserted += batch.length;
+        batch.length = 0;
+      }
+    }
+
+    if (batch.length > 0) {
+      await db.files.upsertBatch(batch);
+      filesUpserted += batch.length;
+    }
+
+    opts.onProgress?.({ done: walked.length, total: walked.length, currentPath: "analyzing..." });
+    const analyzeStats = await runLanguageAnalysis(
+      db,
+      this.rootPath,
+      relPaths,
+      opts.force ? undefined : changedPaths,
+    );
+
+    await db.workspaces.setLastFullScan(wsId, now);
+
+    return {
+      filesDiscovered: walked.length,
+      filesUpserted,
+      filesRemoved: 0,
+      skippedUnchanged,
+      symbolsWritten: analyzeStats.symbolsWritten,
+      importsWritten: analyzeStats.importsWritten,
+      analysisErrors: analyzeStats.errors,
+      callsWritten: analyzeStats.callsWritten,
+    };
   }
 
   async fullScan(opts: ScanOptions = {}): Promise<ScanResult> {

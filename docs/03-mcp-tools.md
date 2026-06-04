@@ -295,6 +295,7 @@ Returns indexing progress, queue depth, adapter health—no codebase content.
 | `find_implementation` | Interface implementors |
 | `find_dependents` | Symbol dependents |
 | `codemap_status` | Index health |
+| `refresh_index` | Full or partial re-index (daemon or in-process) |
 
 ## MCP server registration (example)
 

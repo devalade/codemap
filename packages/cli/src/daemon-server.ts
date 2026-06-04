@@ -172,10 +172,16 @@ export class DaemonServer {
       case "workspace.index": {
         const root = resolve(String(params.root ?? ""));
         const force = Boolean(params.force);
+        const paths = Array.isArray(params.paths)
+          ? (params.paths as unknown[]).map(String)
+          : undefined;
         const svc = new WorkspaceService(root);
         try {
           await svc.init();
-          const result = await svc.fullScan({ force });
+          const result =
+            paths && paths.length > 0
+              ? await svc.scanPaths(paths, { force })
+              : await svc.fullScan({ force });
           if (!this.watched.has(root)) {
             await this.startWatch(root);
           }

@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, extname } from "node:path";
+import { join, extname, resolve as resolvePath } from "node:path";
 import { relativePath, fileContentHash } from "@codemap/core";
 import type { Ignore as IgnoreType } from "ignore";
 
@@ -87,5 +87,47 @@ export function walkRepository(
   }
 
   walk(rootPath);
+  return results;
+}
+
+/** Walk only the given repository-relative paths (for partial re-index). */
+export function walkPaths(
+  rootPath: string,
+  ig: IgnoreType,
+  paths: string[],
+): WalkedFile[] {
+  const root = resolvePath(rootPath);
+  const results: WalkedFile[] = [];
+
+  for (const raw of paths) {
+    const rel = raw.replace(/^\.\//, "");
+    if (ig.ignores(rel)) continue;
+
+    const absolutePath = resolvePath(root, rel);
+    let stat;
+    try {
+      stat = statSync(absolutePath);
+    } catch {
+      continue;
+    }
+    if (!stat.isFile()) continue;
+
+    let content: Buffer;
+    try {
+      content = readFileSync(absolutePath);
+    } catch {
+      continue;
+    }
+
+    results.push({
+      path: rel,
+      absolutePath,
+      language: detectLanguage(rel),
+      contentHash: fileContentHash(content),
+      sizeBytes: stat.size,
+      mtimeNs: Number(stat.mtimeMs),
+    });
+  }
+
   return results;
 }

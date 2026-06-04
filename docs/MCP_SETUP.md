@@ -100,6 +100,7 @@ get_task_context({ "task": "Add password reset flow" })
 | `find_dependents` | Symbols that depend on target |
 | `get_related_files` | Import graph neighbors |
 | `codemap_status` | Index health |
+| `refresh_index` | Full or partial re-index (`wait: false` returns immediately) |
 
 ## Agent-written summaries
 
