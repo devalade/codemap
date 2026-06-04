@@ -1,0 +1,26 @@
+{
+  "name": "@codemap/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "codemap": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "node --import tsx src/cli.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "lint": "echo ok"
+  },
+  "dependencies": {
+    "@codemap/core": "workspace:*",
+    "@codemap/indexer": "workspace:*",
+    "@codemap/mcp-server": "workspace:*",
+    "@codemap/storage": "workspace:*",
+    "commander": "^13.1.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2"
+  },
+  "files": ["dist"]
+}

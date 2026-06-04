@@ -1,0 +1,39 @@
+# Copy to .codemap/config.toml or repo root codemap.config.toml
+
+[workspace]
+name = "my-project"
+
+[database]
+# Default: local libSQL at .codemap/index.db (file: URL)
+# url = "file:.codemap/index.db"
+
+# Turso Cloud remote:
+# url = "libsql://your-db-name-org.turso.io"
+# Use TURSO_AUTH_TOKEN in the environment
+
+# Embedded replica (local file + cloud sync):
+# url = "file:.codemap/index.db"
+# syncUrl = "libsql://your-db-name-org.turso.io"
+
+[index]
+debounce_ms = 150
+max_closure_files = 64
+batch_size = 16
+skip_unchanged_hash = true
+
+[watch]
+enabled = true
+
+[adapters]
+enabled = ["typescript"]
+# typescript.project = "./tsconfig.json"
+# python.venv = ".venv"
+
+[context]
+default_max_files = 12
+default_max_symbols = 30
+default_token_budget = 8000
+
+[summaries]
+enabled = false
+# Requires explicit provider configuration — no network by default

@@ -1,0 +1,24 @@
+{
+  "name": "codemap",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local context engine for AI coding agents (Turso / libSQL)",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r run build",
+    "dev": "pnpm --filter @codemap/cli run dev",
+    "test": "pnpm -r run test",
+    "typecheck": "pnpm -r run typecheck",
+    "lint": "pnpm -r run lint",
+    "codemap": "node packages/cli/dist/cli.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@9.15.0",
+  "devDependencies": {
+    "@types/node": "^22.19.19",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  }
+}
