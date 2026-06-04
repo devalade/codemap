@@ -12,7 +12,7 @@ Production-grade foundation in phases. Each phase ships usable software; later p
 | SQLite storage | Migrations v1, repositories, WAL |
 | Workspace registry | `init`, `index` walk-only (no symbols) |
 | CLI skeleton | `init`, `index`, `status`, `doctor` |
-| CI | lint, test, typecheck |
+| CI | lint, test, typecheck (GitHub Actions) |
 
 **Exit criteria:** `codemap index .` populates `files` table with hashes; status reports counts.
 

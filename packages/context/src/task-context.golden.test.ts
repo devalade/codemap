@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { openDatabase } from "@codemap/storage";
 import { getTaskContext } from "./task-context.js";
+import { setAgentSymbolSummary } from "./agent-summaries.js";
 import { seedContextFixture } from "./test-helpers/seed.js";
 
 describe("getTaskContext golden", () => {
@@ -64,5 +65,42 @@ describe("getTaskContext golden", () => {
 
     expect(result.files.length).toBeGreaterThan(0);
     expect(result.files[0]!.path).toMatch(/auth|email|route/);
+  });
+
+  it("prioritizes utils for string trim task", async () => {
+    const result = await getTaskContext(db, root, wsId, "trim whitespace in strings", {
+      maxFiles: 6,
+      includeSnippets: false,
+    });
+
+    const paths = result.files.map((f) => f.path);
+    expect(paths[0]).toBe("src/utils/string.ts");
+    expect(result.symbols.some((s) => s.qualifiedName === "utils.trim")).toBe(true);
+  });
+
+  it("includes agent summaries when requested", async () => {
+    const sym = await db.symbols.findByQualifiedName(wsId, "auth.resetPassword");
+    expect(sym).toBeTruthy();
+    await setAgentSymbolSummary(db, root, sym!, "Validates token and updates password hash.");
+
+    const result = await getTaskContext(db, root, wsId, "password reset flow", {
+      maxFiles: 8,
+      maxSymbols: 15,
+      includeSnippets: false,
+      includeSummaries: true,
+    });
+
+    const withSummary = result.symbols.find((s) => s.qualifiedName === "auth.resetPassword");
+    expect(withSummary?.summary?.text).toContain("password hash");
+    expect(withSummary?.summary?.stale).toBe(false);
+  });
+
+  it("respects maxFiles budget", async () => {
+    const result = await getTaskContext(db, root, wsId, "auth password reset email", {
+      maxFiles: 2,
+      includeSnippets: false,
+    });
+
+    expect(result.files.length).toBeLessThanOrEqual(2);
   });
 });
